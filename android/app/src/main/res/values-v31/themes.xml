@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- Android 12+: the system start screen uses the same dark background as the app. -->
+    <style name="Theme.Amplifree" parent="android:Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowBackground">#0E1013</item>
+        <item name="android:windowSplashScreenBackground">#0E1013</item>
+    </style>
+</resources>

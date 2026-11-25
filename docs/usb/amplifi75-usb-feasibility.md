@@ -56,6 +56,10 @@ Quando a enumeração offline e o suporte de detecção estiverem preparados, se
 
 Esse teste permitirá decidir se há somente áudio/firmware ou também uma interface de controle. Até lá, USB não deve ser anunciado como controle de presets funcional.
 
+## Ferramenta de inventário preparada
+
+Foi adicionado `tools/windows/Inspect-AmplifiUsb.ps1`. Ele usa somente consultas de inventário PnP do Windows para registrar nomes, classes, IDs de hardware/compatíveis, fabricante, serviço e dispositivos de áudio. Não abre endpoints USB nem envia bytes ao amplificador. Quando chegar a hora do teste, basta executar o script no Windows PowerShell 5.1; ele salvará um relatório na Área de Trabalho.
+
 ## Estado
 
 - USB áudio: documentado pelo fabricante.

@@ -334,3 +334,23 @@ Na biblioteca nativa Android examinada, não foram identificadas classes ou sím
 4. Ainda é necessário identificar o consumidor Windows das mensagens `IM_BRANDI_RAWUSB`/`IM_USB_CONTROL_PACKET` e mapear a estrutura dos buffers. A análise do APK Android não resolve esse ponto.
 
 A próxima etapa continua sendo estática: procurar no conteúdo do pacote oficial do Windows/Line 6 Updater (se já estiver disponível) referências às mensagens do driver, GUIDs, IOCTLs e estruturas RAWUSB. Não executar o atualizador nem iniciar atualização de firmware.
+
+
+### Mapeamento do IOCTL principal do driver (análise estática adicional)
+
+O dispatcher de Device Control em torno de `0x14002CCC1` compara o código recebido e possui um ramo específico para `0x80002000`. Esse ramo obtém uma função do objeto de dispositivo no deslocamento de tabela `+0xB8` e a chama passando o contexto, buffers de entrada/saída e parâmetros de tamanho. A rotina de diagnóstico em `0x140034F44` traduz `0x80002000` para o rótulo `L6_IOCTL_MESSAGE`; as outras mensagens customizadas adjacentes são:
+
+| IOCTL | Rótulo no driver |
+|---:|---|
+| `0x80002000` | `L6_IOCTL_MESSAGE` |
+| `0x80002004` | `L6_IOCTL_DEV_CAPS` |
+| `0x80002008` | `L6_IOCTL_CALLBACK` |
+| `0x8000200C` | `L6_IOCTL_GET_APP_CONTEXT` |
+
+O rótulo vem da rotina de tradução/diagnóstico; a existência do ramo `0x80002000` no dispatcher de Device Control é uma evidência separada de que esse código é efetivamente roteado pelo driver.
+
+O caminho analisado é compatível com uma arquitetura de mensagens em duas etapas: um cliente em user mode chama `DeviceIoControl` com `L6_IOCTL_MESSAGE`, e o driver processa uma mensagem interna cujo cabeçalho contém um ID `IM_BRANDI_*`. O dispatcher interno analisado reconhece `0x0206` (`IM_BRANDI_RAWUSB`) e encaminha os bytes após 12 bytes iniciais do buffer para uma chamada indireta do objeto. A estrutura exata desses 12 bytes ainda não está decodificada e não deve ser confundida com o cabeçalho RSMC/BSP do Bluetooth.
+
+**Limites:** ainda não localizamos o aplicativo/serviço Windows que emite esses IOCTLs, nem a implementação final da chamada indireta RAWUSB. Também não identificamos endpoint USB, interface ou protocolo de aplicação. A evidência torna muito provável que o driver ofereça uma API proprietária de mensagens com caminho RAWUSB, mas não prova que o aplicativo editor use esse caminho para ler ou gravar presets.
+
+Próxima etapa estática: identificar a classe/objeto que fornece o método `+0xB8`, seguir a construção e validação do pacote `L6_IOCTL_MESSAGE`, e localizar o cliente user-mode que chama `DeviceIoControl`. Não emitir esses IOCTLs experimentalmente.

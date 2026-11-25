@@ -43,7 +43,7 @@ O INF instala `l6Amplifi.sys` como driver kernel sob demanda e `l6Amplifi_AvsFil
 
 O arquivo `l6Amplifi.sys` instalado reportou versão `1.99.0.1` (descrição `Line 6 KMDF Driver 2_5`), com assinatura digital verificada e assinante `Microsoft Windows Hardware Compatibility Publisher`. O serviço `l6Amplifi` é do tipo `KERNEL_DRIVER`, configurado como `DEMAND_START`; uma consulta CIM mostrou `Stopped`, o que isoladamente não indica falha.
 
-A consulta PnP filtrada por VID 0E41 mostrou somente o dispositivo `MEDIA Line 6 AMPLIFi`. Não foi observada interface filha separada de classe HID, MIDI ou vendor-specific nos resultados coletados. As consultas adicionais de enumeração PnP mais amplas demoraram/travaram e foram interrompidas; portanto, a ausência de outra interface não está provada de forma absoluta.
+A consulta PnP inicial filtrada por VID 0E41 mostrou somente o dispositivo `MEDIA Line 6 AMPLIFi`; isso não revelou toda a configuração USB. Uma inspeção posterior dos descritores USB completos, fornecida pelo usuário em 2026-11-25, identificou cinco interfaces, incluindo duas interfaces vendor-specific (interfaces 0 e 1).
 
 ### Interpretação
 
@@ -99,3 +99,57 @@ Foi adicionado `tools/windows/Inspect-AmplifiUsb.ps1`. Ele usa somente consultas
 - USB controle de presets/efeitos pelo AmpAll: não comprovado.
 - Bluetooth SPP: caminho de controle em investigação, preservado.
 - Nenhum comando USB de escrita foi enviado; nenhum preset foi alterado.
+
+## Evidência decisiva: descritores USB completos (2026-11-25)
+
+O usuário forneceu a saída detalhada de uma ferramenta de inspeção USB do Windows, com o AMPLIFi 75 ligado e conectado. A enumeração reportou:
+
+- VID/PID: `0E41:5061` (Line 6 AMPLIFi).
+- USB 2.0 High-Speed (480 Mbit/s), configuração 1.
+- `bNumInterfaces = 5`.
+- `bDeviceClass = 0xEF` (Miscellaneous), subclass 0x02, protocolo 0x01 (IAD).
+- Driver associado: `l6Amplifi.sys` 1.99.0.1; serviço `l6Amplifi`; filtro AVStream `l6Amplifi_AvsFilter`.
+- Dispositivo autoalimentado; consumo declarado de 100 mA.
+
+### Interfaces 0 e 1: Vendor Specific
+
+Ambas têm classe `0xFF`, subclass/protocolo `0x00/0x00`, dois endpoints Bulk bidirecionais e tamanho máximo de pacote de 512 bytes:
+
+| Interface | Endpoint IN | Endpoint OUT | Tipo |
+|---|---:|---:|---|
+| 0 | `0x81` | `0x01` | Bulk |
+| 1 | `0x82` | `0x02` | Bulk |
+
+Os descritores apontam strings de interface 4 e 5, mas a ferramenta não conseguiu recuperar esses descritores de string. Os endpoints aparecem também na informação de conexão USB como quatro pipes Bulk abertos pelo driver/dispositivo.
+
+**Interpretação:** isto confirma que o dispositivo expõe duas interfaces USB proprietárias além do conjunto de áudio. É uma evidência forte de que existe um canal USB genérico bidirecional da Line 6 que merece investigação como possível transporte de controle/dados. Contudo, classe `0xFF` e endpoints Bulk, por si só, não revelam o protocolo nem a finalidade. Não é possível afirmar ainda que sejam usados para presets, parâmetros, tuner ou comandos do editor; podem também atender funções internas, diagnóstico ou atualização.
+
+### Interfaces 2, 3 e 4: USB Audio Class 2.0
+
+A IAD associa três interfaces (2–4) à classe Audio, protocolo AF 2.0:
+
+- Interface 2: Audio Control, categoria I/O box, clock source e terminais estéreo.
+- Interface 3: Audio Streaming, PCM estéreo, 24 bits, endpoint isócrono OUT `0x03`.
+- Interface 4: Audio Streaming, PCM estéreo, 24 bits, endpoint isócrono IN `0x83` com implicit feedback.
+- O driver Kernel Streaming reporta suporte de áudio de 44,1 a 48 kHz, 16 a 24 bits, 2 canais.
+
+Isso confirma a função de áudio USB em ambos os sentidos. A direção dos endpoints USB é relativa ao host: OUT envia áudio do computador ao amplificador e IN recebe áudio do amplificador no computador.
+
+### O que ainda não sabemos
+
+1. Se as interfaces vendor-specific 0 e 1 são de controle do amplificador ou de outra função.
+2. Qual interface/endpoint corresponde a cada serviço, e se ambas precisam ser abertas.
+3. Se o protocolo é semelhante ao SPP/RSMC/BSP ou totalmente diferente.
+4. Qual handshake, framing, comandos, créditos/fluxo e tratamento de desconexão são exigidos.
+5. Se Android USB Host/OTG consegue acessar essas interfaces sem driver proprietário.
+
+### Próxima investigação segura
+
+A próxima etapa será estática e somente leitura: examinar o INF e o binário do driver `l6Amplifi.sys`, além de referências no aplicativo oficial/SDK já disponíveis no material do projeto, procurando GUIDs de interface, nomes de endpoints, IOCTLs e padrões de acesso. Não abrir pipes Bulk nem enviar transferências USB desconhecidas nesta etapa. Se a análise estática não revelar o protocolo, a captura USB passiva de uma sessão legítima do aplicativo oficial poderá ser considerada; não executar Line 6 Updater nem iniciar atualização de firmware.
+
+### Estado atualizado
+
+- USB Audio Class 2.0 estéreo IN/OUT: **confirmado pelos descritores**.
+- Duas interfaces vendor-specific Bulk bidirecionais: **confirmadas pelos descritores**.
+- Uso dessas interfaces para controle de presets/efeitos: **hipótese promissora, ainda não comprovada**.
+- Envio de comandos USB pelo AmpAll: **não realizado**.

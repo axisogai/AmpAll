@@ -145,3 +145,54 @@ Esse cabeçalho é uma expectativa derivada do algoritmo Android e da captura; a
 - SHA-256 do ZIP: `8944cbb7b7233d9c3066960011289cf3c74e243721e1ef02687712ac1453e060`
 
 O build confirma compilação .NET Framework 4.8 e aplicação do overlay pelo workflow. Não confirma ainda o comportamento no amplificador físico; permanece necessário validar o próximo cabeçalho TX em uma sessão passiva. Nenhuma operação de leitura ou gravação de preset foi adicionada.
+
+
+## Segunda captura física — sessão de 16:51:37 a 16:52:04
+
+O usuário forneceu um segundo log de COM3, AMPLIFi 75 / firmware de perfil 2.60. Diferentemente da captura anterior (15:15–15:18), nesta sessão todos os quadros RSMC visíveis têm payload vazio e os contadores permanecem em zero.
+
+### Sequência observada
+
+1. COM3 abriu em 115200, 8N1, sem controle de fluxo.
+2. O host enviou `IAP x OK` e `IAP x START`.
+3. O amplificador respondeu com `55 55 00 00 00 08 00 00 00 00 03 6B`.
+4. O host iniciou a transmissão periódica de quadros de controle vazios.
+5. As respostas continuaram chegando durante o trecho fornecido, incluindo leituras fragmentadas em blocos de 2 a 11 bytes, que foram remontadas e reconhecidas como quadros completos.
+
+### Cabeçalho constante observado
+
+RX e TX repetiram:
+
+```
+55 55 00 00 00 08 00 00 00 00 03 6B
+```
+
+Campos:
+- `seq=0`
+- `ack=0`
+- `nak / receive-window-end=8`
+- `payload length=0`
+- CRC do cabeçalho aceito pelo parser
+
+Não há, no trecho fornecido, quadros com payload de aplicação, avanço de sequência ou negociação BSP. Portanto, esta sessão confirma a troca estável de heartbeats vazios, mas **não valida a recepção/dispatch de payloads nem o handshake dos serviços Editor/Librarian**.
+
+### Confronto com o código Android
+
+A leitura direta de `AmplifiBluetoothManager.kt` mostra:
+- `syncToPeer()` termina com `txSeq = peerAck`;
+- antes da sincronização, `onRsmcFrame()` acompanha `rxSeq = frame.seq` e atualiza `peerAck = frame.ack`;
+- heartbeats vazios não incrementam `txSeq`;
+- heartbeat envia `seq=txSeq`, `ack=rxSeq`, `nak=rxSeq+8`.
+
+Na segunda captura, como o amplificador anuncia `seq=0` e `ack=0`, o cabeçalho de controle do host `seq=0, ack=0, nak=8` é consistente com essa regra. Isso não contradiz a primeira captura, que tinha estado remoto diferente (`seq=67, ack=105`) e exigia adotar os contadores daquela sessão.
+
+### Resultado e limite
+
+- Abertura COM3: observada.
+- IAP OK/START: enviados.
+- RX/TX de quadros RobustSerial vazios: observados repetidamente.
+- Fragmentação de leitura serial: remontagem observada sem erro de CRC/comprimento no trecho fornecido.
+- Payload de 32 bytes / anúncio de serviços: não observado nesta segunda captura.
+- BSP, Editor, Librarian e comandos de preset: não testados e continuam bloqueados.
+
+**Decisão:** não alterar os contadores RSMC com base nesta captura; os valores zero já correspondem ao estado anunciado pelo amplificador. Próxima etapa de engenharia deve ser análise offline dos quadros de payload de 32 bytes da primeira captura e dos métodos Android de negociação/abertura dos serviços, antes de qualquer novo teste ativo.

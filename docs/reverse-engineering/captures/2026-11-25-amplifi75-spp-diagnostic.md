@@ -104,17 +104,19 @@ A divergência de sequência/ACK precisa ser resolvida antes de enviar CONNECT B
 O log registra uma exceção `IOException: Não é possível alcançar o local da rede` às 15:12:58.356, antes da abertura bem-sucedida de COM3 às 15:13:11.716. Deve ser investigada separadamente; não atribuir a ela a divergência RSMC posterior.
 
 
-## Correção da interpretação dos contadores
+## Regra de sincronização RSMC confirmada no Android
 
-A revisão direta do Android `onRsmcFrame()` esclareceu que o ACK recebido do amplificador é armazenado como `peerAck`, mas **não** é copiado para o contador TX local. O Android mantém `txSeq=0` enquanto não envia payloads; os heartbeats repetem esse TX seq, atualizando ACK/NAK a partir de `rxSeq`.
+A leitura direta de `AmplifiBluetoothManager.kt` resolve a interpretação dos contadores:
 
-Assim, a implementação Windows passiva deve:
-- iniciar `txSeq=0` e mantê-lo em zero enquanto não transmitir payload de aplicação;
-- sincronizar `rxSeq` com o `seq` do primeiro quadro válido recebido;
-- enviar ACK=`rxSeq` e NAK=`rxSeq+8`;
-- não interpretar o ACK remoto como o próprio TX sequence.
+- Durante a sincronização, `onRsmcFrame()` atualiza `rxSeq = frame.seq` e `peerAck = frame.ack`.
+- O heartbeat de resposta enviado dentro de `onRsmcFrame()` ainda usa o `txSeq` atual.
+- Quando `syncToPeer()` termina, executa explicitamente `txSeq = peerAck`.
+- Depois da sincronização, heartbeats repetem `txSeq`; somente quadros com payload incrementam o contador TX.
+- O cabeçalho do heartbeat usa ACK=`rxSeq` e NAK=`rxSeq+8`.
 
-Esta correção foi aplicada ao overlay Windows em 2026-11-25. A compilação do overlay anterior foi bem-sucedida, mas não deve ser usada para teste de hardware porque a interpretação do TX sequence ainda estava incorreta. A nova compilação é a candidata para o próximo teste passivo.
+Portanto, após a sincronização, o Windows deve adotar o ACK remoto como seu TX sequence, e não mantê-lo permanentemente em zero. Para a primeira captura (peer `seq=67`, `ack=105`), o primeiro heartbeat **após a conclusão da sincronização** esperado é TX seq=105, ACK=67, NAK=75. O heartbeat de resposta intermediário, ainda durante a sincronização, pode continuar com o TX sequence anterior.
+
+A implementação Windows deve distinguir a fase de sincronização da fase conectada. A segunda captura, na qual o peer anunciou `seq=0`, `ack=0`, é compatível com TX=0 tanto antes quanto depois da sincronização e, isoladamente, não diferencia essas duas fases.
 
 
 ## Implementação Windows — sincronização corrigida e compilada

@@ -153,3 +153,30 @@ A próxima etapa será estática e somente leitura: examinar o INF e o binário 
 - Duas interfaces vendor-specific Bulk bidirecionais: **confirmadas pelos descritores**.
 - Uso dessas interfaces para controle de presets/efeitos: **hipótese promissora, ainda não comprovada**.
 - Envio de comandos USB pelo AmpAll: **não realizado**.
+
+
+## Evidência histórica do protocolo USB proprietário (pesquisa externa, 2026-11-25)
+
+Foi localizada uma discussão técnica da comunidade Line 6, iniciada em 2015, sobre o utilitário USBUpdater para AMPLIFi FX100. O participante relata a saída do próprio utilitário:
+
+- `Communication pipe to device vid 0xe41, pid 0x5062 opened`
+- `Device vid 0xe41, pid 0x5062 supports USB control packet interface`
+- `UUE IOStream opened, fwVersion = 1.00.0 (0x01000000)`
+
+Fonte: https://line6.com/support/topic/14129-update-workarounds-long-story/
+
+Isso é evidência direta de que pelo menos um dispositivo da família AMPLIFi (FX100, PID 5062) expõe uma interface proprietária de pacotes de controle USB usada pelo utilitário oficial para consultar a versão do firmware. Não é apenas uma inferência baseada na classe USB.
+
+**Limites da evidência:** o relato é de FX100, não AMPLIFi 75; a operação descrita é a consulta de versão pelo utilitário de firmware, não edição de presets. Não demonstra que o protocolo de controle de presets esteja disponível por USB, nem que seja idêntico entre todos os modelos.
+
+A coincidência é tecnicamente forte: o AMPLIFi 75 (PID 5061) também enumera interfaces vendor-specific com pares Bulk IN/OUT. Assim, a hipótese prioritária passa a ser que uma dessas interfaces é compatível com o canal de pacotes de controle usado pela família AMPLIFi. Isso ainda precisa ser confirmado por análise estática do driver/utilitário ou por captura passiva de uma consulta de versão legítima.
+
+Outra fonte oficial da Line 6 descreve o USB como áudio estéreo e caminho de atualização; não anuncia editor USB de presets. Portanto, a documentação oficial continua sem confirmar edição de presets via USB:
+https://line6.com/data/6/0a020a3d73c35841adf80a266/application/pdf/AMPLIFi%20Pilot
+
+### Prioridade técnica revisada
+
+1. Identificar, por análise estática dos binários oficiais já disponíveis, a API/IOCTL e o mapeamento da interface USB control-packet para endpoints.
+2. Comparar PID 5061 (AMPLIFi 75) com PID 5062 (FX100) no INF e nas tabelas de dispositivos do driver.
+3. Procurar se o utilitário oficial expõe apenas comandos de bootloader/versão ou também um canal de aplicação distinto.
+4. Só depois construir um transporte USB experimental em modo consulta, sem operações de firmware e sem escrita de presets.

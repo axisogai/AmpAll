@@ -14,7 +14,7 @@ public sealed class SppSessionStateMachine
     private Stage _stage = Stage.SendIapOk;
     private int _ticksRemaining;
     private bool _synced;
-    private byte _txSequence;
+    // The passive probe never sends application payloads, so TX seq stays at zero.
     private byte _rxSequence;
 
     // "Connected" is deliberately true only after the peer counters were adopted.
@@ -72,7 +72,8 @@ public sealed class SppSessionStateMachine
         if (!_synced)
         {
             _rxSequence = frame.TxSequence;
-            _txSequence = frame.CumulativeAck;
+            // ACK is the peer's view of our TX sequence; it is not our TX sequence.
+            // Android keeps txSeq at zero until it actually sends a payload frame.
             _synced = true;
             return;
         }
@@ -88,7 +89,7 @@ public sealed class SppSessionStateMachine
 
     /// <summary>Empty RSMC heartbeat/control frame; no application or preset payload.</summary>
     public byte[] BuildControlFrame() => RobustSerialControlFrameBuilder.Build(
-        txSequence: _txSequence,
+        txSequence: 0,
         cumulativeAck: _rxSequence,
         receiveWindowEnd: ReceiveWindowEnd);
 

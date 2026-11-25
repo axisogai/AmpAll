@@ -354,3 +354,62 @@ O caminho analisado é compatível com uma arquitetura de mensagens em duas etap
 **Limites:** ainda não localizamos o aplicativo/serviço Windows que emite esses IOCTLs, nem a implementação final da chamada indireta RAWUSB. Também não identificamos endpoint USB, interface ou protocolo de aplicação. A evidência torna muito provável que o driver ofereça uma API proprietária de mensagens com caminho RAWUSB, mas não prova que o aplicativo editor use esse caminho para ler ou gravar presets.
 
 Próxima etapa estática: identificar a classe/objeto que fornece o método `+0xB8`, seguir a construção e validação do pacote `L6_IOCTL_MESSAGE`, e localizar o cliente user-mode que chama `DeviceIoControl`. Não emitir esses IOCTLs experimentalmente.
+
+
+## Comparação com pesquisa independente USB da família AMPLIFi (AMPLIFi TT, 2026-11-25)
+
+Foi examinado o projeto público MIT [Jmainguy/line6-tt](https://github.com/Jmainguy/line6-tt), dedicado ao controle USB do AMPLIFi TT (PID `0x5064`). Ele contém código, documentação de protocolo, ferramentas de inspeção e um ledger de evidências. O próprio projeto distingue rigorosamente o que foi observado no TT do que ainda depende de prova.
+
+### Correspondência física com o AMPLIFi 75
+
+O código `tools/amplifi_usb.py` desse projeto identifica, no TT:
+
+| Interface | Papel atribuído pelo projeto | OUT | IN |
+|---|---|---:|---:|
+| 0 | CtrlPipe | `0x01` | `0x81` |
+| 1 | MsgPipe | `0x02` | `0x82` |
+
+O usuário forneceu descritores do AMPLIFi 75 com os mesmos números de interface, endereços de endpoint e tipo Bulk. O INF Line 6 fornecido também lista os PIDs 5061 (75) e 5064 (TT) no mesmo pacote/serviço de driver. Portanto, a correspondência de topologia é forte, embora o papel funcional de cada pipe ainda não tenha sido testado diretamente no 75.
+
+### Como o driver Windows transporta USB control packets
+
+O ledger do projeto independente documenta a mensagem interna `0x0207 = IM_USB_CONTROL_PACKET` e o IOCTL `0x80002000 = L6_IOCTL_MESSAGE`. A ferramenta `tools/windows_interposer_control_reference.py` mostra o envelope de 20 bytes: cabeçalho da mensagem, identificador `0x207`, quatro bytes reservados, pacote USB SETUP de oito bytes e, para OUT, dados adicionais. O limite do buffer Interposer é 0x54 bytes, deixando no máximo 64 bytes para o payload. A análise do projeto conclui que o driver retira esse envelope e encaminha somente o pacote SETUP/dados ao transporte USB; o envelope Interposer não vai ao amplificador.
+
+Isso explica a relação entre os nomes encontrados no nosso `l6Amplifi.sys` e a arquitetura USB: `IM_USB_CONTROL_PACKET` é a operação de controle USB; `IM_BRANDI_RAWUSB` é uma operação distinta de acesso USB bruto. O IOCTL `L6_IOCTL_MESSAGE` é a porta de mensagens do driver, não um comando de preset.
+
+### Comandos USB de atualização documentados no TT
+
+O projeto TT relata que o Line 6 Updater 1.28 usa transferências vendor/device no endpoint de controle USB (EP0), com `wValue=0`, `wIndex=0`, e blocos de até 64 bytes:
+
+- `bRequest=0x01`, IN, 4 bytes: consulta de versão ToneMatch. No TT testado, retornou `00 00 61 02` (firmware 2.61).
+- `bRequest=0x68`, IN/OUT: fluxo UUE usado pelo atualizador oficial, com transações de firmware. Não é uma operação de edição de preset.
+
+Essas consultas são evidência do TT, não uma validação física no AMPLIFi 75. Em particular, não devemos enviar `0x68` no AmpAll nem iniciar qualquer transação de atualização.
+
+### Resultado negativo importante: Editor Bluetooth não é automaticamente Editor USB
+
+O projeto independente recuperou a sequência de sessão do Editor Android (SPP/RFCOMM, RSMC, router e stream) e tentou, no TT stock, colocar a mensagem de abertura de sessão nas duas interfaces Bulk. O ledger registra:
+- enquadramento bruto no MsgPipe: timeout;
+- enquadramento RobustSerial no CtrlPipe: escrita concluída, sem resposta;
+- enquadramento RobustSerial no MsgPipe: timeout e backpressure que exigiu reinicialização do TT.
+
+O roadmap do projeto conclui que o firmware stock do TT expõe USB Audio Class 2 e os dois pipes Bulk ligados à infraestrutura do atualizador, mas não uma sessão de Editor USB equivalente ao Bluetooth. O projeto passou então a investigar um caminho de firmware modificado para criar essa funcionalidade; isso não deve ser confundido com suporte existente no firmware stock.
+
+**Aplicação ao nosso AMPLIFi 75:** o resultado negativo é direto para o TT, não para o 75. Contudo, a mesma família de driver, a topologia de interfaces/EPs idêntica e o fato de o aplicativo oficial usar SPP tornam provável que o firmware stock do 75 também não aceite simplesmente o protocolo Editor Bluetooth sobre Bulk USB. A conclusão específica do 75 permanece pendente de uma confirmação segura e não destrutiva; não vamos repetir os testes que causaram backpressure no TT.
+
+### Decisão de arquitetura para AmpAll
+
+1. Manter Bluetooth SPP como caminho primário para controle de presets, parâmetros e efeitos.
+2. Tratar USB Audio como função separada e já confirmada.
+3. Tratar EP0/Interposer e os pipes CtrlPipe/MsgPipe como transporte proprietário usado pelo driver/atualizador, não como Editor USB disponível.
+4. Não enviar o handshake Editor SPP sobre Bulk USB e não experimentar mensagens `0x0206`/`0x0207` arbitrárias.
+5. Antes de qualquer teste físico no 75, concluir a implementação de um verificador somente leitura para consulta de descritores e, se necessário, versão via `bRequest=0x01`. A consulta de versão precisa de autorização operacional explícita e deve ser isolada de qualquer caminho de atualização.
+6. Não implementar edição de presets via USB no firmware stock até existir evidência positiva específica do AMPLIFi 75.
+
+Fontes técnicas:
+- Projeto independente e código: https://github.com/Jmainguy/line6-tt
+- Protocolo Editor recuperado: https://github.com/Jmainguy/line6-tt/blob/main/docs/USB-EDITOR-PROTOCOL.md
+- Avaliação do limite do firmware stock: https://github.com/Jmainguy/line6-tt/blob/main/docs/USB-EDITOR-ROADMAP.md
+- Evidências e resultados negativos no TT: https://github.com/Jmainguy/line6-tt/blob/main/docs/EVIDENCE-LEDGER.md
+- Mapeamento CtrlPipe/MsgPipe e comandos EP0: https://github.com/Jmainguy/line6-tt/blob/main/tools/amplifi_usb.py
+- Envelope Windows Interposer: https://github.com/Jmainguy/line6-tt/blob/main/tools/windows_interposer_control_reference.py

@@ -413,3 +413,33 @@ Fontes técnicas:
 - Evidências e resultados negativos no TT: https://github.com/Jmainguy/line6-tt/blob/main/docs/EVIDENCE-LEDGER.md
 - Mapeamento CtrlPipe/MsgPipe e comandos EP0: https://github.com/Jmainguy/line6-tt/blob/main/tools/amplifi_usb.py
 - Envelope Windows Interposer: https://github.com/Jmainguy/line6-tt/blob/main/tools/windows_interposer_control_reference.py
+
+
+## Preparação do primeiro teste USB somente leitura no AMPLIFi 75
+
+Com base no protocolo do driver e na referência independente do TT, foi criado:
+
+`tools/windows/Query-AmplifiUsbVersion.ps1`
+
+O script tem uma operação fixa, sem parâmetros para alterar o comando. Ele:
+1. enumera interfaces USB presentes pela GUID padrão `GUID_DEVINTERFACE_USB_DEVICE`;
+2. seleciona exclusivamente `VID_0E41&PID_5061` (AMPLIFi 75);
+3. abre o handle do dispositivo;
+4. envia uma única mensagem `L6_IOCTL_MESSAGE` (`0x80002000`) com `IM_USB_CONTROL_PACKET` (`0x0207`);
+5. a mensagem contém apenas o SETUP `C0 01 00 00 00 00 04 00`: vendor/device IN, request `0x01`, value/index zero, quatro bytes;
+6. valida o envelope de resposta de 12 bytes e exibe a versão e os quatro bytes recebidos.
+
+O script não contém caminho para transferências OUT, Bulk, request `0x68`, handshake UUE, firmware, presets ou parâmetros. Se o dispositivo não for encontrado, o handle não abrir, o IOCTL falhar ou a resposta não corresponder ao formato esperado, ele encerra com erro e não tenta outro comando.
+
+### Teste pendente do usuário
+
+Quando solicitado, executar no Windows PowerShell (não é necessário iniciar o Line 6 Updater):
+
+```powershell
+Set-ExecutionPolicy -Scope Process Bypass
+& "D:\\CAMINHO\\Query-AmplifiUsbVersion.ps1"
+```
+
+O caminho deve ser substituído pelo local em que o arquivo foi baixado do branch `integration/import-source-baselines`. O resultado esperado é o caminho do dispositivo, a versão reportada e os quatro bytes brutos. O valor exato ainda não é conhecido para o AMPLIFi 75; o TT de referência retornou `00 00 61 02` (2.61), mas não presumimos que o 75 tenha a mesma versão.
+
+Este será apenas um teste de consulta de versão. Não prova controle de presets por USB, mas confirma se a camada EP0/Interposer do driver pode ser usada pelo AmpAll no AMPLIFi 75. Nenhum teste foi executado ainda.

@@ -30,3 +30,14 @@ captures/
 decompiled/
 disasm/
 btsnoop*
+
+# .NET / Windows desktop
+[Bb]in/
+[Oo]bj/
+.vs/
+*.user
+*.suo
+packages/
+!windows/Catalog/
+!windows/Catalog/SymbolTables/
+!windows/Catalog/SymbolTables/*.bin

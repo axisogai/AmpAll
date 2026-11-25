@@ -180,3 +180,73 @@ https://line6.com/data/6/0a020a3d73c35841adf80a266/application/pdf/AMPLIFi%20Pil
 2. Comparar PID 5061 (AMPLIFi 75) com PID 5062 (FX100) no INF e nas tabelas de dispositivos do driver.
 3. Procurar se o utilitário oficial expõe apenas comandos de bootloader/versão ou também um canal de aplicação distinto.
 4. Só depois construir um transporte USB experimental em modo consulta, sem operações de firmware e sem escrita de presets.
+
+
+## Análise estática do pacote de driver fornecido pelo usuário (2026-11-25)
+
+O usuário anexou `AmpAll-Line6-driver-package.zip`, contendo exatamente quatro arquivos:
+
+| Arquivo | Tamanho |
+|---|---:|
+| `l6Amplifi.inf` | 5.359 bytes |
+| `l6Amplifi.sys` | 306.344 bytes |
+| `l6Amplifi_AvsFilter.sys` | 139.016 bytes |
+| `l6Amplifi.cat` | 12.484 bytes |
+
+A inspeção foi estática: leitura do INF, extração de strings ASCII dos binários e leitura dos cabeçalhos/imports PE. Nenhum binário foi executado, nenhum driver foi instalado e nenhum endpoint USB foi aberto.
+
+### INF e compatibilidade de modelos
+
+O INF incluído declara `DriverVer=01/12/2024,2.00.0.0` e associa o mesmo serviço `l6Amplifi` aos seguintes IDs:
+
+- `USB\VID_0E41&PID_5061` — Line 6 AMPLIFi
+- `USB\VID_0E41&PID_5062` — Line 6 AMPLIFi FX100
+- `USB\VID_0E41&PID_5064` — Line 6 AMPLIFi TT
+- `USB\VID_0E41&PID_5066` — Line 6 AMPLIFi 30
+
+O pacote declara os serviços kernel `l6Amplifi` e `l6Amplifi_AvsFilter`. O INF configura interfaces AVStream de captura e renderização de áudio. Isso confirma que o mesmo pacote de driver atende a vários modelos AMPLIFi, incluindo o PID 5061 do AMPLIFi 75 e o PID 5062 do FX100 mencionado no relato histórico de USB control packet.
+
+**Divergência de versão a preservar:** o INF dentro do ZIP declara versão 2.00.0.0, enquanto a inspeção anterior das propriedades do arquivo instalado havia reportado FileVersion 1.99.0.1 para `l6Amplifi.sys`. Os binários do ZIP contêm as strings internas `Line 6 KMDF Driver 2_5` e `Line 6 AVStream Driver 2_5`; seus timestamps PE são 19/01/2024. Não devemos assumir que a versão do INF, a versão de recurso do arquivo instalado e a identificação interna 2_5 sejam o mesmo campo. É necessário conferir se o ZIP corresponde exatamente aos arquivos ativos no DriverStore antes de resolver a divergência.
+
+### Strings decisivas encontradas em l6Amplifi.sys
+
+A extração de strings ASCII encontrou, entre outras, as seguintes identificações:
+
+- `IM_USB_CONTROL_PACKET`
+- `IM_BRANDI_RAWUSB`
+- `IM_BRANDI_MMREAD`
+- `IM_BRANDI_MMWRITE`
+- `L6_IOCTL_MESSAGE`
+- `L6_IOCTL_DEV_CAPS`
+- `L6_IOCTL_CALLBACK`
+- `L6_IOCTL_GET_APP_CONTEXT`
+- `L6_USBLIB_IOCTL_GET_DEVICE_DESCRIPTOR`
+- `L6_USBLIB_IOCTL_GET_DEVICE_STATUS`
+
+Também aparecem IOCTLs internos de áudio e MIDI, incluindo `L6_INTERNAL_IOCTL_MIDI_ACTIVATE`, `L6_INTERNAL_IOCTL_MIDI_DEACTIVATE`, `L6_INTERNAL_IOCTL_MIDI_RETRIEVE` e operações AVStream de captura/renderização.
+
+Essas strings são identificadores internos presentes no binário do driver. Em particular, `IM_USB_CONTROL_PACKET`, `IM_BRANDI_RAWUSB`, `IM_BRANDI_MMREAD` e `IM_BRANDI_MMWRITE` constituem evidência forte de que o driver contém uma via de comunicação USB proprietária, com operações nomeadas de leitura/escrita de baixo nível. Isso converge com os descritores do AMPLIFi 75 (duas interfaces vendor-specific Bulk IN/OUT) e com o relato histórico do FX100 sobre uma interface USB control-packet.
+
+**Limite importante:** nomes de strings, isoladamente, não revelam os valores numéricos dos IOCTLs, o GUID da interface de dispositivo, o número da interface/pipe, o formato dos buffers, o handshake ou os comandos suportados. Também não provam que essa via controle presets ou parâmetros em tempo real; ela pode ser usada pelo updater, pelo bootloader, por mensagens de serviço ou por outra função proprietária.
+
+### Imports e filtro AVStream
+
+O cabeçalho PE de `l6Amplifi.sys` mostra um driver nativo x64, com imports de `ntoskrnl.exe`, `HAL.dll` e `WDFLDR.SYS`. O filtro `l6Amplifi_AvsFilter.sys` importa funções de `ks.sys` (Kernel Streaming) e do kernel do Windows, coerente com sua função AVStream de áudio. A análise de imports, por si só, não identifica o protocolo dos endpoints USB.
+
+Hashes SHA-256 dos binários recebidos:
+
+- `l6Amplifi.sys`: `961ce8dcb18499dc4f7929447b63a432f150db02adc17a42ad5afa3957c79aba`
+- `l6Amplifi_AvsFilter.sys`: `a48fa721fb282fec15b967aaffa4cecb3c108aa6437b7b28756b811a819c1e3b`
+
+### Conclusão atualizada
+
+A hipótese de controle USB deixa de ser apenas uma possibilidade baseada nos descritores: o próprio driver contém identificadores explícitos de USB control packet e de operações RAWUSB/MMREAD/MMWRITE. Portanto, existe evidência estática forte de uma implementação de comunicação USB proprietária na família de drivers AMPLIFi.
+
+Ainda não há prova de que essa implementação exponha a API de controle de presets do aplicativo Bluetooth, nem que o AMPLIFi 75 aceite comandos de edição pelo USB. O próximo passo correto é localizar, sem executar nada, os valores/códigos e as estruturas associados a esses identificadores no binário e no aplicativo/utilitário oficial já disponível. Não abrir os endpoints Bulk nem emitir IOCTLs experimentais nesta etapa.
+
+Estado:
+- Interfaces USB vendor-specific Bulk no AMPLIFi 75: **confirmadas pelos descritores**.
+- Identificadores de USB control packet e RAWUSB/MMREAD/MMWRITE no driver: **confirmados por análise estática**.
+- Uso pelo updater/bootloader: **plausível, mas ainda não mapeado neste binário**.
+- Controle USB de presets/efeitos: **não comprovado**.
+- Nenhuma transferência USB ativa ou alteração no amplificador foi realizada.

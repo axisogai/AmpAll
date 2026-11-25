@@ -53,7 +53,23 @@ No frame RSMC completo, os campos de cabeçalho observados incluem:
 - `nak = 0x71` (113)
 - `payload length = 0x0020` (32)
 
-O conteúdo contém os identificadores `0x03ED` e `0x03EF`, que o código Android associa respectivamente aos serviços AUX Editor e AUX Librarian. Os demais campos/valores deste payload ainda não foram semanticamente decodificados. Não assumir que sejam endereços, tamanhos ou capacidades sem confirmação adicional.
+A análise byte a byte com as definições de `Bsp.unpackBspHeader()` e `Segment.parse()` em `AmplifiProtocol.kt` / `StreamLayer.kt` decodifica o payload de 32 bytes como **dois segmentos BSP tipo 1 de 16 bytes**, sem dados de stream:
+
+| Campo | Segmento 1 | Segmento 2 |
+|---|---:|---:|
+| Tipo BSP | 1 | 1 |
+| Flags BSP | 0x02 | 0x02 |
+| dst (comprimento) | 8 | 8 |
+| aux | 0x2002 | 0x2003 |
+| src | 0x03ED | 0x03EF |
+| Flags do envelope | 0x10 | 0x10 |
+| ctr | 0xA2 (162) | 0x4E (78) |
+| window | 1708 (0x06AC) | 2972 (0x0B9C) |
+| Dados | 0 bytes | 0 bytes |
+
+O código Android associa `aux=0x2002` a `SRC_EDITOR` e `aux=0x2003` a `SRC_LIBRARIAN`; o mapeamento AUX/serviço também é confirmado pelos identificadores `0x03ED` e `0x03EF`. Em `ServiceStream`, `type=1` é segmento de dados/ACK e `FLAG_HEARTBEAT=0x10` é a flag de heartbeat. Assim, os dois segmentos são heartbeats/ACKs de stream vazios, um por serviço. Não são CONNECT type=2 nem contêm records de aplicação.
+
+Isso mostra que a primeira captura recebeu atividade de controle dos dois streams, mas não demonstra que uma sessão nova tenha executado com sucesso o handshake CONNECT: para isso seria necessário observar segmentos BSP tipo 2 e as respostas correspondentes.
 
 ### Quadro vazio recorrente
 

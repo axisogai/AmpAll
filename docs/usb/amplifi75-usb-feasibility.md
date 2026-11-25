@@ -19,6 +19,36 @@ A documentação consultada **não descreve USB como transporte de controle equi
 
 Essas fontes confirmam que há funções USB utilizáveis, mas não provam que exista uma interface USB pública para controle de presets.
 
+
+## Evidência adicional: enumeração e driver no Windows (2026-11-25)
+
+O usuário conectou e ligou fisicamente o AMPLIFi 75 ao computador Windows. O Windows enumerou:
+
+- Nome: `Line 6 AMPLIFi`
+- VID/PID: `USB\\VID_0E41&PID_5061`
+- Revisão USB reportada no INF: `REV_0200`
+- Fabricante: `Line 6`
+- Serviço PnP: `l6Amplifi`
+- Classe PnP: `MEDIA`
+- Status PnP: `OK`
+
+O INF instalado foi encontrado em `C:\\Windows\\System32\\DriverStore\\FileRepository\\l6amplifi.inf_amd64_4d127707ddb92ede\\l6Amplifi.inf`. A seção Models associa o PID `5061` a “Line 6 AMPLIFi”; o mesmo INF também lista PID `5062` (AMPLIFi FX100), `5064` (AMPLIFi TT) e `5066` (AMPLIFi 30).
+
+Para o PID 5061, o INF declara interfaces Kernel Streaming de áudio:
+- `KS_CATEGORY_AUDIO` e `KS_CATEGORY_CAPTURE` para captura;
+- `KS_CATEGORY_AUDIO` e `KS_CATEGORY_RENDER` para reprodução/renderização;
+- interfaces denominadas `GLOBAL` e `AudioRender`.
+
+O INF instala `l6Amplifi.sys` como driver kernel sob demanda e `l6Amplifi_AvsFilter.sys` como filtro AVStream. As categorias de driver registradas incluem `wave,midi,mixer,aux`, associadas à infraestrutura WDM/WDMAudio do Windows. **Essa declaração genérica de categoria MIDI não comprova uma interface MIDI USB independente nem um protocolo MIDI para controle de presets.**
+
+A consulta PnP filtrada por VID 0E41 mostrou somente o dispositivo `MEDIA Line 6 AMPLIFi`. Não foi observada interface filha separada de classe HID, MIDI ou vendor-specific nos resultados coletados. As consultas adicionais de enumeração PnP mais amplas demoraram/travaram e foram interrompidas; portanto, a ausência de outra interface não está provada de forma absoluta.
+
+### Interpretação
+
+A evidência do INF é forte para a função de áudio USB (captura e reprodução), mas não revela uma interface de controle documentada. O serviço do driver aparecer como `Stopped` na consulta CIM não demonstra defeito nem ausência de funcionalidade, pois o serviço está configurado como `DEMAND_START`.
+
+Não enviar comandos arbitrários, URBs, control transfers ou mensagens MIDI ao dispositivo. Para avançar na hipótese de controle USB, seria necessário examinar descritores USB de forma independente e passiva, ou analisar o driver binário e o software oficial, sem executar atualizador de firmware.
+
 ## O que isso significa para o AmpAll
 
 ### Windows

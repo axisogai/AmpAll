@@ -102,3 +102,16 @@ A divergência de sequência/ACK precisa ser resolvida antes de enviar CONNECT B
 ## Observação sobre erro de abertura
 
 O log registra uma exceção `IOException: Não é possível alcançar o local da rede` às 15:12:58.356, antes da abertura bem-sucedida de COM3 às 15:13:11.716. Deve ser investigada separadamente; não atribuir a ela a divergência RSMC posterior.
+
+
+## Correção da interpretação dos contadores
+
+A revisão direta do Android `onRsmcFrame()` esclareceu que o ACK recebido do amplificador é armazenado como `peerAck`, mas **não** é copiado para o contador TX local. O Android mantém `txSeq=0` enquanto não envia payloads; os heartbeats repetem esse TX seq, atualizando ACK/NAK a partir de `rxSeq`.
+
+Assim, a implementação Windows passiva deve:
+- iniciar `txSeq=0` e mantê-lo em zero enquanto não transmitir payload de aplicação;
+- sincronizar `rxSeq` com o `seq` do primeiro quadro válido recebido;
+- enviar ACK=`rxSeq` e NAK=`rxSeq+8`;
+- não interpretar o ACK remoto como o próprio TX sequence.
+
+Esta correção foi aplicada ao overlay Windows em 2026-11-25. A compilação do overlay anterior foi bem-sucedida, mas não deve ser usada para teste de hardware porque a interpretação do TX sequence ainda estava incorreta. A nova compilação é a candidata para o próximo teste passivo.

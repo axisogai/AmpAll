@@ -30,7 +30,7 @@ The Android project has been imported in full from the `graphic-ui` source basel
 
 ## USB status
 
-The AMPLIFi 75 USB port is documented by Line 6 for stereo USB audio and firmware updates. USB control of presets/effects by AmpAll is not yet confirmed. See [USB feasibility and safe test plan](docs/usb/amplifi75-usb-feasibility.md). A read-only Windows USB inventory script is available at `tools/windows/Inspect-AmplifiUsb.ps1`; it will be used only when a physical enumeration test is requested.
+The AMPLIFi 75 enumerates as USB Audio Class 2.0 stereo I/O and exposes two additional vendor-specific Bulk interfaces (`0xFF`, endpoints `0x81/0x01` and `0x82/0x02`). Those proprietary interfaces are promising candidates for a data/control channel, but their protocol and purpose remain unverified; AmpAll has not sent USB commands. See [USB feasibility and safe test plan](docs/usb/amplifi75-usb-feasibility.md) for descriptor evidence and next steps. The read-only inventory script is at `tools/windows/Inspect-AmplifiUsb.ps1`.
 
 ## Current status
 

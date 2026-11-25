@@ -6,6 +6,8 @@ on:
     branches: [main, master, 'integration/**']
     paths:
       - 'windows/source/AMPLIFiRemoteTest-v1.5.7-net48-source.zip'
+      - 'windows/overlays/**'
+      - '.github/workflows/build-windows.yml'
 
 concurrency:
   group: windows-build-${{ github.ref }}
@@ -31,6 +33,22 @@ jobs:
           $destination = Join-Path $env:RUNNER_TEMP "AmpAll-Windows"
           Expand-Archive -LiteralPath "windows/source/AMPLIFiRemoteTest-v1.5.7-net48-source.zip" -DestinationPath $destination -Force
           "PROJECT_PATH=$destination/AMPLIFiRemoteTest/AMPLIFiRemoteTest.csproj" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: Apply AmpAll source overlays
+        shell: pwsh
+        run: |
+          $sourceRoot = Join-Path $env:RUNNER_TEMP "AmpAll-Windows/AMPLIFiRemoteTest"
+          $overlayRoot = "windows/overlays/AMPLIFiRemoteTest"
+          if (Test-Path $overlayRoot) {
+            Get-ChildItem -Path $overlayRoot -File -Recurse | ForEach-Object {
+              $relative = [System.IO.Path]::GetRelativePath((Resolve-Path $overlayRoot), $_.FullName)
+              $target = Join-Path $sourceRoot $relative
+              $targetDir = Split-Path $target -Parent
+              New-Item -ItemType Directory -Force -Path $targetDir | Out-Null
+              Copy-Item -LiteralPath $_.FullName -Destination $target -Force
+              Write-Host "Applied overlay: $relative"
+            }
+          }
 
       - uses: microsoft/setup-msbuild@v2
 

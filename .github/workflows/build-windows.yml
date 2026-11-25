@@ -5,8 +5,7 @@ on:
   push:
     branches: [main, master, 'integration/**']
     paths:
-      - 'windows/source/**'
-      - '.github/workflows/build-windows.yml'
+      - 'windows/source/AMPLIFiRemoteTest-v1.5.7-net48-source.zip'
 
 concurrency:
   group: windows-build-${{ github.ref }}

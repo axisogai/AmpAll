@@ -30,7 +30,7 @@ The Android project has been imported in full from the `graphic-ui` source basel
 
 ## USB status
 
-The AMPLIFi 75 enumerates as USB Audio Class 2.0 stereo I/O and exposes two additional vendor-specific Bulk interfaces (`0xFF`, endpoints `0x81/0x01` and `0x82/0x02`). Those proprietary interfaces are promising candidates for a data/control channel, but their protocol and purpose remain unverified; AmpAll has not sent USB commands. See [USB feasibility and safe test plan](docs/usb/amplifi75-usb-feasibility.md) for descriptor evidence and next steps. The read-only inventory script is at `tools/windows/Inspect-AmplifiUsb.ps1`.
+The AMPLIFi 75 enumerates as USB Audio Class 2.0 stereo I/O and exposes two vendor-specific Bulk interfaces. Static analysis of the supplied Line 6 driver confirms a proprietary message IOCTL and distinct RAWUSB / USB-control-packet message paths. Independent reverse-engineering of the sibling AMPLIFi TT maps the matching interface/endpoint layout to CtrlPipe and MsgPipe and identifies EP0 requests used by the official firmware updater. That same TT investigation found that the stock Bluetooth Editor session does not open when simply sent over either USB Bulk pipe. This is strong family-level evidence, not a direct negative test on the AMPLIFi 75: USB preset/effect editing on its stock firmware remains unproven and is not implemented. AmpAll has not sent USB commands. See [USB feasibility and safe test plan](docs/usb/amplifi75-usb-feasibility.md) for the evidence and limits. The read-only inventory script is at `tools/windows/Inspect-AmplifiUsb.ps1`.
 
 ## Current status
 

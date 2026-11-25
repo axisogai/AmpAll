@@ -3,6 +3,14 @@ on:
   workflow_dispatch:
   push:
     branches: [main, master, 'integration/**']
+    paths:
+      - 'android/**'
+      - 'tools/**'
+      - '.github/workflows/build-apk.yml'
+
+concurrency:
+  group: android-build-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: ubuntu-latest

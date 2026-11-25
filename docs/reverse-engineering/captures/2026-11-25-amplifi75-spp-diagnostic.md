@@ -26,6 +26,8 @@
 
 As contagens acima descrevem o que o parser desta versão registrou; não constituem prova de que a camada de aplicação/stream foi estabelecida.
 
+Reprocessamento independente dos bytes RX brutos (concatenando leituras fragmentadas e validando o CRC do cabeçalho) reproduziu 919 quadros RSMC válidos, sem candidatos com CRC de cabeçalho inválido. A distribuição dos cabeçalhos RX foi: 735 quadros com `seq=67`, 184 quadros com `seq=64`; todos com `ack=105`. Os 184 payloads de 32 bytes eram idênticos e continham os dois heartbeats BSP descritos abaixo.
+
 ## Bytes observados
 
 ### Inicialização IAP

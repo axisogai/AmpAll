@@ -303,3 +303,10 @@ O ramo de `0x0207` (`IM_USB_CONTROL_PACKET`) não aparece nesse mesmo trecho do 
 - Nada nessa análise prova leitura ou escrita de presets. Não se deve emitir uma mensagem `0x0206` experimental nem chamar o método virtual diretamente.
 
 O próximo alvo estático é rastrear a implementação do método virtual no deslocamento `+0x2A0`, identificar a classe/objeto que o contém e seguir a construção do objeto USB/pipe. Isso deve revelar se o método faz transferências Bulk, control transfers ou delega a outra camada, sem abrir o dispositivo físico.
+
+
+### Limite adicional: interpretação do slot indireto `+0x2A0`
+
+A revisão ampliada mostrou que o padrão de chamada indireta no deslocamento `+0x2A0` ocorre em muitos outros pontos do driver, não apenas no ramo RAWUSB. Por isso, não é correto afirmar que esse deslocamento já identifica uma função USB específica ou que seja necessariamente uma vtable C++ do objeto físico. Pode ser uma entrada de tabela de funções de framework/objeto WDF ou uma interface interna compartilhada. O que o desassemblador permite afirmar é somente que o ramo `0x0206` encaminha o buffer da mensagem para uma chamada indireta através desse slot e verifica o status retornado.
+
+Assim, a evidência atual demonstra o despacho da mensagem RAWUSB para uma operação indireta do driver, mas ainda não identifica a implementação final nem prova que ela seleciona diretamente os pipes Bulk `0x81/0x01` ou `0x82/0x02`. O mapeamento de endpoints continua pendente.

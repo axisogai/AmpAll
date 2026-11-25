@@ -250,3 +250,24 @@ Estado:
 - Uso pelo updater/bootloader: **plausível, mas ainda não mapeado neste binário**.
 - Controle USB de presets/efeitos: **não comprovado**.
 - Nenhuma transferência USB ativa ou alteração no amplificador foi realizada.
+
+
+### Mapeamento adicional por desassemblagem estática
+
+Uma inspeção adicional do código x64 do próprio `l6Amplifi.sys` encontrou referências RIP-relative às strings `IM_BRANDI_MMREAD`, `IM_BRANDI_MMWRITE`, `IM_USB_CONTROL_PACKET` e `IM_BRANDI_RAWUSB`. Elas são retornadas por uma rotina de seleção baseada em um identificador numérico recebido em `ECX`; portanto, não são apenas strings soltas sem referência de código.
+
+O trecho de dispatch permite mapear com segurança os seguintes valores:
+
+| Identificador | Nome interno retornado |
+|---:|---|
+| `0x0200` | `IM_BRANDI_MMREAD` |
+| `0x0201` | `IM_BRANDI_MMWRITE` |
+| `0x0202` | `IM_BRANDI_GETSTATUS` |
+| `0x0203` | `IM_BRANDI_GETVERSION` |
+| `0x0204` | `IM_BRANDI_GETDECRYPTKEY` |
+| `0x0206` | `IM_USB_CONTROL_PACKET` |
+| `0x0207` | `IM_BRANDI_RAWUSB` |
+
+O código também contém nomes para `IM_BRANDI_GETSHARCFWVERSION`, `IM_GET_DRIVER_VERSION` e diversas operações de áudio/ASIO. Não atribuímos um identificador a esses nomes sem confirmar a respectiva ramificação do dispatch.
+
+**Significado:** agora temos mais do que nomes de símbolos. O driver tem um conjunto de identificadores de mensagem para leitura/escrita de memória, consulta de status/versão, obtenção de chave, USB control packet e acesso RAWUSB. Isso confirma uma API interna proprietária de baixo nível no driver. Não significa que os códigos `0x0200`–`0x0207` sejam enviados diretamente nos endpoints USB: podem ser IDs de mensagens/IOCTL da interface do driver para uma camada de software no host. O próximo alvo é localizar o consumidor desses identificadores no aplicativo/utilitário oficial e identificar como os buffers são montados e encaminhados.

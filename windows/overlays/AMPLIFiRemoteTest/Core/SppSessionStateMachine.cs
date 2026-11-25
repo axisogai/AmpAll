@@ -17,14 +17,14 @@ public sealed class SppSessionStateMachine
     private byte _txSequence;
     private byte _rxSequence;
 
-    public bool IsConnected => _stage == Stage.Connected;
+    // "Connected" is deliberately true only after the peer counters were adopted.
+    public bool IsConnected => _stage == Stage.Connected && _synced;
     public bool IsSynced => _synced;
     public byte NextReceiveSequence => _rxSequence;
     public byte ReceiveWindowEnd => unchecked((byte)(_rxSequence + 8));
     public byte RemoteCumulativeAck { get; private set; }
     public byte RemoteReceiveWindowEnd { get; private set; }
 
-    /// <summary>Returns bytes to write on this 200 ms timer tick, or null when no bytes are due.</summary>
     public byte[]? Tick()
     {
         switch (_stage)
@@ -86,9 +86,7 @@ public sealed class SppSessionStateMachine
         // empty control frame re-acknowledges the last in-order sequence.
     }
 
-    /// <summary>
-    /// Empty RSMC heartbeat/control frame. No BSP, Editor, Librarian or preset payload.
-    /// </summary>
+    /// <summary>Empty RSMC heartbeat/control frame; no application or preset payload.</summary>
     public byte[] BuildControlFrame() => RobustSerialControlFrameBuilder.Build(
         txSequence: _txSequence,
         cumulativeAck: _rxSequence,

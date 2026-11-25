@@ -49,6 +49,10 @@ jobs:
               Write-Host "Applied overlay: $relative"
             }
           }
+          $patched = Join-Path $sourceRoot "Core/SppSessionStateMachine.cs"
+          if (-not (Select-String -Path $patched -Pattern "Adopt the peer" -Quiet)) {
+            throw "The synchronized RSMC state-machine overlay was not applied."
+          }
 
       - uses: microsoft/setup-msbuild@v2
 

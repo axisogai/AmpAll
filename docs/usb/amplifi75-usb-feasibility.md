@@ -310,3 +310,27 @@ O próximo alvo estático é rastrear a implementação do método virtual no de
 A revisão ampliada mostrou que o padrão de chamada indireta no deslocamento `+0x2A0` ocorre em muitos outros pontos do driver, não apenas no ramo RAWUSB. Por isso, não é correto afirmar que esse deslocamento já identifica uma função USB específica ou que seja necessariamente uma vtable C++ do objeto físico. Pode ser uma entrada de tabela de funções de framework/objeto WDF ou uma interface interna compartilhada. O que o desassemblador permite afirmar é somente que o ramo `0x0206` encaminha o buffer da mensagem para uma chamada indireta através desse slot e verifica o status retornado.
 
 Assim, a evidência atual demonstra o despacho da mensagem RAWUSB para uma operação indireta do driver, mas ainda não identifica a implementação final nem prova que ela seleciona diretamente os pipes Bulk `0x81/0x01` ou `0x82/0x02`. O mapeamento de endpoints continua pendente.
+
+
+## Análise do aplicativo oficial Android 2.61.0 (2026-11-25)
+
+Foi reaberto o arquivo do usuário `AMPLIFi Remote 2.61.0.zip` (50.533.314 bytes), extraído o APK interno e examinada estaticamente a biblioteca nativa x86 `libAmplifiRemoteNdk.so`. Nenhum aplicativo foi executado e nenhum dispositivo foi conectado durante esta análise.
+
+### O que a biblioteca confirma
+
+A biblioteca nativa exporta símbolos de controle do Editor e Librarian, incluindo operações de obter/definir parâmetros, carregar modelos, obter e definir presets e registrar eventos. A camada de transporte do aplicativo é expressa por `IDevicePort`; o objeto Android inclui métodos `SppInData`, `SppOutStreamData`, `setDelegate(ISppOutStreamSink*)` e `setSppDelegate`. Isso é coerente com a comunicação de controle do aplicativo Android pelo caminho SPP/Bluetooth já investigado.
+
+A biblioteca também contém um subsistema de atualização de firmware `L6UUE`, com `IOStream`, `UpdateDevice`, `IOStreamUpdateEngine` e rotinas de serialização de comandos/estruturas de atualização. O método `AmplifiRemoteManager::OpenFirmwareUpdate(int,int)` cria um `L6AndroidNdkDevice`, instala um delegado `ISppOutStreamSink` e abre o dispositivo; a classe Android tem rotinas explícitas de SPP e de atualização. O APK contém textos de interface que recomendam atualizar por USB usando o Line 6 Updater para Mac/PC, e também menciona atualização por Bluetooth no Android.
+
+### O que não foi encontrado
+
+Na biblioteca nativa Android examinada, não foram identificadas classes ou símbolos explícitos para `UsbManager`, `UsbDeviceConnection`, abertura de interfaces Bulk USB ou um transporte USB de controle do Editor/Librarian. A presença de `L6USBINFO` e do motor genérico `L6UUE` não basta para afirmar que o aplicativo Android implemente controle USB de presets.
+
+### Conclusão cruzada
+
+1. O aplicativo Android oficial confirma que Editor/Librarian usam uma abstração de porta com callbacks SPP, consistente com o protocolo Bluetooth.
+2. O pacote do driver Windows confirma identificadores e um ramo de despacho interno `IM_BRANDI_RAWUSB`.
+3. O material do aplicativo Android documenta USB como caminho recomendado para firmware por meio do Line 6 Updater de desktop, mas não demonstra que o Editor Android ou Windows use a interface RAWUSB para presets.
+4. Ainda é necessário identificar o consumidor Windows das mensagens `IM_BRANDI_RAWUSB`/`IM_USB_CONTROL_PACKET` e mapear a estrutura dos buffers. A análise do APK Android não resolve esse ponto.
+
+A próxima etapa continua sendo estática: procurar no conteúdo do pacote oficial do Windows/Line 6 Updater (se já estiver disponível) referências às mensagens do driver, GUIDs, IOCTLs e estruturas RAWUSB. Não executar o atualizador nem iniciar atualização de firmware.

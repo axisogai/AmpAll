@@ -115,3 +115,33 @@ Assim, a implementação Windows passiva deve:
 - não interpretar o ACK remoto como o próprio TX sequence.
 
 Esta correção foi aplicada ao overlay Windows em 2026-11-25. A compilação do overlay anterior foi bem-sucedida, mas não deve ser usada para teste de hardware porque a interpretação do TX sequence ainda estava incorreta. A nova compilação é a candidata para o próximo teste passivo.
+
+
+## Implementação Windows — sincronização corrigida e compilada
+
+Comparação direta com `AmplifiBluetoothManager.syncToPeer()` e `onRsmcFrame()` do Android confirmou a regra de sincronização:
+
+- Antes da sincronização, o Android acompanha `rxSeq = frame.seq` e atualiza `peerAck = frame.ack`.
+- Ao concluir a sincronização, define `txSeq = peerAck`.
+- O heartbeat seguinte anuncia `seq=txSeq`, `ack=rxSeq` e `nak=rxSeq+8`.
+- Heartbeats vazios não avançam o contador TX.
+
+A implementação Windows em `windows/overlays/AMPLIFiRemoteTest/Core/SppSessionStateMachine.cs` foi alinhada a essa regra: na primeira resposta válida, adota `_rxSequence = frame.TxSequence` e `_txSequence = frame.CumulativeAck`; mantém o TX sem incremento porque o probe não envia payloads de aplicação. A sessão só é exposta como conectada depois que os contadores do peer foram adotados.
+
+Para os valores vistos na captura (primeiro quadro observado com `seq=67`, `ack=105`), o primeiro heartbeat sincronizado esperado passa a usar:
+- TX seq = 105
+- ACK = 67
+- NAK / receive-window-end = 75
+- payload = vazio
+
+Esse cabeçalho é uma expectativa derivada do algoritmo Android e da captura; ainda precisa ser confirmado em uma nova captura física com o executável atualizado.
+
+### Build Windows
+
+- GitHub Actions run: [Build Windows #9](https://github.com/axisogai/AmpAll/actions/runs/45689109665)
+- Resultado: `success`
+- Commit compilado: `c33f11300e4786c0a0984effa1e434afe1410673`
+- Artefato: `ampall-windows-net48-release`
+- SHA-256 do ZIP: `8944cbb7b7233d9c3066960011289cf3c74e243721e1ef02687712ac1453e060`
+
+O build confirma compilação .NET Framework 4.8 e aplicação do overlay pelo workflow. Não confirma ainda o comportamento no amplificador físico; permanece necessário validar o próximo cabeçalho TX em uma sessão passiva. Nenhuma operação de leitura ou gravação de preset foi adicionada.

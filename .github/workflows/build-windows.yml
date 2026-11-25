@@ -1,0 +1,46 @@
+name: Build Windows
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master, 'integration/**']
+    paths:
+      - 'windows/source/**'
+      - '.github/workflows/build-windows.yml'
+
+concurrency:
+  group: windows-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Locate source archive
+        shell: pwsh
+        run: |
+          $archive = "windows/source/AMPLIFiRemoteTest-v1.5.7-net48-source.zip"
+          if (-not (Test-Path $archive)) {
+            throw "Missing $archive. Upload the v1.5.7 source archive to this path."
+          }
+
+      - name: Extract source
+        shell: pwsh
+        run: |
+          $destination = Join-Path $env:RUNNER_TEMP "AmpAll-Windows"
+          Expand-Archive -LiteralPath "windows/source/AMPLIFiRemoteTest-v1.5.7-net48-source.zip" -DestinationPath $destination -Force
+          "PROJECT_PATH=$destination/AMPLIFiRemoteTest/AMPLIFiRemoteTest.csproj" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - uses: microsoft/setup-msbuild@v2
+
+      - name: Restore and build .NET Framework 4.8
+        shell: pwsh
+        run: |
+          msbuild "$env:PROJECT_PATH" /restore /m /p:Configuration=Release /p:Platform=AnyCPU /verbosity:minimal
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ampall-windows-net48-release
+          path: ${{ runner.temp }}/AmpAll-Windows/AMPLIFiRemoteTest/bin/Release/**

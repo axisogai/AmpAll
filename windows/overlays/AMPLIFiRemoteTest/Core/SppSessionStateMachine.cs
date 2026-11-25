@@ -4,7 +4,7 @@ namespace AMPLIFiRemoteTest.Core;
 
 /// <summary>
 /// Passive RobustSerial probe. It adopts the live peer counters on the first valid
-/// inbound frame, matching the Android syncToPeer/onRsmcFrame behavior. It never
+/// inbound frame, matching Android syncToPeer/onRsmcFrame behavior. It never
 /// sends application payloads.
 /// </summary>
 public sealed class SppSessionStateMachine
@@ -14,10 +14,10 @@ public sealed class SppSessionStateMachine
     private Stage _stage = Stage.SendIapOk;
     private int _ticksRemaining;
     private bool _synced;
-    // The passive probe never sends application payloads, so TX seq stays at zero.
+    private byte _txSequence;
     private byte _rxSequence;
 
-    // "Connected" is deliberately true only after the peer counters were adopted.
+    // "Connected" is true only after the peer counters were adopted.
     public bool IsConnected => _stage == Stage.Connected && _synced;
     public bool IsSynced => _synced;
     public byte NextReceiveSequence => _rxSequence;
@@ -60,9 +60,10 @@ public sealed class SppSessionStateMachine
     }
 
     /// <summary>
-    /// Mirrors Android syncToPeer: before synchronization, adopt the peer's current
-    /// sequence and cumulative ACK. Afterwards, accept only the next payload sequence.
-    /// This diagnostic client deliberately discards application payloads.
+    /// Before synchronization, track the peer's current receive sequence. The peer's
+    /// cumulative ACK is our next TX sequence, as in Android syncToPeer().
+    /// Afterwards, consume only the next in-order payload frame. Payloads remain
+    /// intentionally unprocessed in this passive diagnostic build.
     /// </summary>
     public void ObserveFrame(RobustSerialFrame frame)
     {
@@ -72,8 +73,7 @@ public sealed class SppSessionStateMachine
         if (!_synced)
         {
             _rxSequence = frame.TxSequence;
-            // ACK is the peer's view of our TX sequence; it is not our TX sequence.
-            // Android keeps txSeq at zero until it actually sends a payload frame.
+            _txSequence = frame.CumulativeAck;
             _synced = true;
             return;
         }
@@ -83,13 +83,11 @@ public sealed class SppSessionStateMachine
         byte expected = unchecked((byte)(_rxSequence + 1));
         if (frame.TxSequence == expected)
             _rxSequence = frame.TxSequence;
-        // Duplicate or out-of-order application frames are not consumed. The next
-        // empty control frame re-acknowledges the last in-order sequence.
     }
 
     /// <summary>Empty RSMC heartbeat/control frame; no application or preset payload.</summary>
     public byte[] BuildControlFrame() => RobustSerialControlFrameBuilder.Build(
-        txSequence: 0,
+        txSequence: _txSequence,
         cumulativeAck: _rxSequence,
         receiveWindowEnd: ReceiveWindowEnd);
 

@@ -41,6 +41,8 @@ Para o PID 5061, o INF declara interfaces Kernel Streaming de áudio:
 
 O INF instala `l6Amplifi.sys` como driver kernel sob demanda e `l6Amplifi_AvsFilter.sys` como filtro AVStream. As categorias de driver registradas incluem `wave,midi,mixer,aux`, associadas à infraestrutura WDM/WDMAudio do Windows. **Essa declaração genérica de categoria MIDI não comprova uma interface MIDI USB independente nem um protocolo MIDI para controle de presets.**
 
+O arquivo `l6Amplifi.sys` instalado reportou versão `1.99.0.1` (descrição `Line 6 KMDF Driver 2_5`), com assinatura digital verificada e assinante `Microsoft Windows Hardware Compatibility Publisher`. O serviço `l6Amplifi` é do tipo `KERNEL_DRIVER`, configurado como `DEMAND_START`; uma consulta CIM mostrou `Stopped`, o que isoladamente não indica falha.
+
 A consulta PnP filtrada por VID 0E41 mostrou somente o dispositivo `MEDIA Line 6 AMPLIFi`. Não foi observada interface filha separada de classe HID, MIDI ou vendor-specific nos resultados coletados. As consultas adicionais de enumeração PnP mais amplas demoraram/travaram e foram interrompidas; portanto, a ausência de outra interface não está provada de forma absoluta.
 
 ### Interpretação

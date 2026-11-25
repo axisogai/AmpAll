@@ -50,7 +50,7 @@ jobs:
             }
           }
           $patched = Join-Path $sourceRoot "Core/SppSessionStateMachine.cs"
-          if (-not (Select-String -Path $patched -Pattern "Adopt the peer" -Quiet)) {
+          if (-not (Select-String -Path $patched -Pattern "Before synchronization, track the peer" -Quiet)) {
             throw "The synchronized RSMC state-machine overlay was not applied."
           }
 

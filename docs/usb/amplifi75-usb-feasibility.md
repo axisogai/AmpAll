@@ -271,3 +271,35 @@ O trecho de dispatch permite mapear com segurança os seguintes valores:
 O código também contém nomes para `IM_BRANDI_GETSHARCFWVERSION`, `IM_GET_DRIVER_VERSION` e diversas operações de áudio/ASIO. Não atribuímos um identificador a esses nomes sem confirmar a respectiva ramificação do dispatch.
 
 **Significado:** agora temos mais do que nomes de símbolos. O driver tem um conjunto de identificadores de mensagem para leitura/escrita de memória, consulta de status/versão, obtenção de chave, USB control packet e acesso RAWUSB. Isso confirma uma API interna proprietária de baixo nível no driver. Não significa que os códigos `0x0200`–`0x0207` sejam enviados diretamente nos endpoints USB: podem ser IDs de mensagens/IOCTL da interface do driver para uma camada de software no host. O próximo alvo é localizar o consumidor desses identificadores no aplicativo/utilitário oficial e identificar como os buffers são montados e encaminhados.
+
+
+### Correção e refinamento da interpretação dos identificadores (2026-11-25)
+
+Uma revisão de desassemblagem corrigiu a associação dos dois últimos nomes e esclareceu a função da rotina de mapeamento. O mapeamento correto do lookup de nomes é:
+
+| ID interno | Nome retornado |
+|---:|---|
+| `0x0200` | `IM_BRANDI_MMREAD` |
+| `0x0201` | `IM_BRANDI_MMWRITE` |
+| `0x0202` | `IM_BRANDI_GETSTATUS` |
+| `0x0203` | `IM_BRANDI_GETVERSION` |
+| `0x0204` | `IM_BRANDI_GETDECRYPTKEY` |
+| `0x0205` | `IM_BRANDI_GETSHARCFWVERSION` |
+| `0x0206` | `IM_BRANDI_RAWUSB` |
+| `0x0207` | `IM_USB_CONTROL_PACKET` |
+
+**Correção da conclusão anterior:** a rotina em `0x1400350C4` que traduz IDs em nomes é chamada por caminhos de logging/diagnóstico. Portanto, a existência dessa tabela, sozinha, não provaria que cada ID é um comando USB executável nem que os valores são enviados diretamente ao dispositivo. A tabela é uma nomenclatura de mensagens internas do driver.
+
+Há, porém, evidência mais concreta no dispatcher de mensagens do driver, em torno de `0x140020CDD`: ele compara os IDs `0x0200`–`0x0206` e possui um ramo específico para `0x0206` (`IM_BRANDI_RAWUSB`). Nesse ramo, o código encaminha um buffer associado à mensagem (ponteiro para a região após o cabeçalho de 12 bytes) para uma função virtual do objeto de dispositivo, no deslocamento de vtable `+0x2A0`. O retorno dessa chamada é tratado como status da operação. Isso demonstra que a mensagem interna RAWUSB é efetivamente reconhecida e encaminhada por um caminho de execução do driver.
+
+O ramo de `0x0207` (`IM_USB_CONTROL_PACKET`) não aparece nesse mesmo trecho do dispatcher; não devemos inferir que ele seja executado ali. Pode pertencer a outra camada/caminho ou a outra versão do driver. A finalidade e a estrutura exata do buffer encaminhado pelo ramo RAWUSB ainda não estão decodificadas.
+
+### O que essa evidência muda
+
+- `IM_BRANDI_RAWUSB` não é apenas uma string isolada: o dispatcher contém um ramo que encaminha o buffer da mensagem RAWUSB a um método do objeto de dispositivo.
+- Isso é evidência forte de uma operação RAWUSB implementada no driver, compatível com a hipótese de acesso às interfaces vendor-specific.
+- Ainda não identificamos qual endpoint (0x81/0x01 ou 0x82/0x02) o método usa, nem os formatos de solicitação/resposta, inicialização, timeouts ou limites de tamanho.
+- A operação `IM_USB_CONTROL_PACKET` está nomeada na tabela, mas seu caminho de execução não foi localizado nesta análise.
+- Nada nessa análise prova leitura ou escrita de presets. Não se deve emitir uma mensagem `0x0206` experimental nem chamar o método virtual diretamente.
+
+O próximo alvo estático é rastrear a implementação do método virtual no deslocamento `+0x2A0`, identificar a classe/objeto que o contém e seguir a construção do objeto USB/pipe. Isso deve revelar se o método faz transferências Bulk, control transfers ou delega a outra camada, sem abrir o dispositivo físico.

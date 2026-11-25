@@ -26,7 +26,7 @@ tests/         Cross-platform protocol fixtures and validation material
 .github/       CI workflows
 ```
 
-The repository is being populated from the existing projects. Until migration and builds are verified, the original repositories and source archives remain the reference copies.
+The Android project has been imported in full from the `graphic-ui` source baseline. The Windows v1.5.7 source archive has been inspected and documented, but its files are not yet imported. The original repositories and source archive remain unchanged reference copies until migration and builds are verified.
 
 ## Current status
 

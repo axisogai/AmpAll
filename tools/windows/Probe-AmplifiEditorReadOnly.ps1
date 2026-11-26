@@ -352,12 +352,17 @@ function Send-ServiceBytes($Service, [byte[]]$Data) {
     }
 }
 
-function Send-Command($Service, [int]$CommandId, [byte[]]$Args, [int]$TimeoutMs) {
-    if ($null -eq $Args) { $Args = [byte[]]@() }
-    $cmd = New-Object byte[] (8 + $Args.Length)
+function Build-CommandRecord([int]$CommandId, [byte[]]$CommandArguments) {
+    if ($null -eq $CommandArguments) { $CommandArguments = [byte[]]@() }
+    $cmd = New-Object byte[] (8 + $CommandArguments.Length)
     Set-U32 $cmd 0 ([uint32]$CommandId)
-    Set-U32 $cmd 4 ([uint32]$Args.Length)
-    if ($Args.Length -gt 0) { [Array]::Copy($Args, 0, $cmd, 8, $Args.Length) }
+    Set-U32 $cmd 4 ([uint32]$CommandArguments.Length)
+    if ($CommandArguments.Length -gt 0) { [Array]::Copy($CommandArguments, 0, $cmd, 8, $CommandArguments.Length) }
+    return ,$cmd
+}
+
+function Send-Command($Service, [int]$CommandId, [byte[]]$CommandArguments, [int]$TimeoutMs) {
+    $cmd = Build-CommandRecord $CommandId $CommandArguments
     Send-ServiceBytes $Service $cmd
     $deadline = $script:Clock.ElapsedMilliseconds + $TimeoutMs
     while ($script:Clock.ElapsedMilliseconds -lt $deadline) {
@@ -540,6 +545,8 @@ if ($SelfTest) {
     if ((Get-Crc16 ([Text.Encoding]::ASCII.GetBytes('123456789'))) -ne 0x29B1) { throw 'CRC16 self-test falhou' }
     $crc32Test = Get-Crc32 ([Text.Encoding]::ASCII.GetBytes('123456789'))
     if ([uint64]$crc32Test -ne 3421780262L) { throw ("CRC32 self-test falhou: recebido 0x{0:X8}" -f $crc32Test) }
+    $handshakeVector = Get-Hex (Build-CommandRecord 4 ([byte[]](0x1E,0x29,0x8B,0xB6)))
+    if ($handshakeVector -ne '04000000040000001E298BB6') { throw "Handshake command vector falhou: $handshakeVector" }
     $edState = New-ServiceState 'Editor' 0x03ED 0x2002
     $libState = New-ServiceState 'Librarian' 0x03EF 0x2003
     $ed = Get-Hex (Build-ConnectSegment $edState)

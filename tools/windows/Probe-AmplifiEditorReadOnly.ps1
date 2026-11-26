@@ -434,11 +434,16 @@ function Run-Probe {
         Send-RsmcPayload (Build-ConnectSegment $script:Editor)
         Send-RsmcPayload (Build-ConnectSegment $script:Librarian)
         Write-Host '[TX] CONNECT Editor + Librarian enviados.'
-        $deadline = $script:Clock.ElapsedMilliseconds + 5000
+        # The physical capture showed valid CONNECT replies arriving just
+        # after the former 5-second deadline, during orderly shutdown. Allow
+        # a bounded 15-second response window before declaring failure.
+        $connectStarted = $script:Clock.ElapsedMilliseconds
+        $deadline = $connectStarted + 15000
         while ($script:Clock.ElapsedMilliseconds -lt $deadline -and (-not $script:Editor.Connected -or -not $script:Librarian.Connected)) { Pump 20 }
-        Write-Host "[CONNECT] Editor=$($script:Editor.Connected); Librarian=$($script:Librarian.Connected)"
+        $connectElapsed = $script:Clock.ElapsedMilliseconds - $connectStarted
+        Write-Host "[CONNECT] Editor=$($script:Editor.Connected); Librarian=$($script:Librarian.Connected); elapsed=$($connectElapsed)ms"
         if (-not $script:Editor.Connected -or -not $script:Librarian.Connected) {
-            throw 'CONNECT não confirmado nos dois serviços em 5 s; encerrando sem novas tentativas.'
+            throw 'CONNECT não confirmado nos dois serviços em 15 s; encerrando sem novas tentativas.'
         }
 
         $hello = [byte[]](1,0,0,0)

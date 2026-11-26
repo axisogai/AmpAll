@@ -592,3 +592,22 @@ DeviceIoControl(IOCTL 0x80002000)
 O teste físico do usuário percorreu essa cadeia com o pedido IN `C0 01 00 00 00 00 04 00` e recebeu `00 00 60 02`. Assim, a cadeia de consulta EP0/Interposer está confirmada no AMPLIFi 75.
 
 **Limite preservado:** isso identifica o caminho de controle EP0, não o transporte Bulk. A interface de controle USB de versão não é, por si só, uma API de edição de presets. O caminho `0x0206 / IM_BRANDI_RAWUSB` continua sem mapeamento funcional suficiente para ser usado pelo AmpAll.
+
+
+### Resultado parcial do rastreamento de IM_BRANDI_RAWUSB (0x0206)
+
+Foi seguido o caminho do ID `0x0206` na família de tabelas de método que também contém o handler de USB control packet:
+
+- dispatcher `0x140023940`: seleciona entrada `+0x168`;
+- thunk `0x140004680`: encaminha para a entrada `+0x3A8` do objeto;
+- nas tabelas examinadas dessa família, essa entrada resolve para `0x140021B40`.
+
+A rotina `0x140021B40`:
+- exige um contexto não nulo no campo `this+0x690`;
+- obtém buffers de entrada/saída com tamanho mínimo de 12 bytes por meio da tabela de funções do framework;
+- quando o contexto existe e o buffer de saída é suficiente, constrói uma resposta de 20 bytes, com ID interno `0x0249`;
+- preenche dois campos da resposta com valores obtidos por getters do objeto de estado em `this+0x690`.
+
+Nesse caminho concreto não foi observada chamada para a rotina de transferência USB control `0x140024100`, nem acesso explícito aos endpoints Bulk `0x81/0x01` ou `0x82/0x02`. Portanto, apesar do nome `IM_BRANDI_RAWUSB`, **o handler recuperado até aqui se comporta como consulta/retorno de estado**, e não como uma transferência Bulk arbitrária.
+
+**Limite:** isso descreve o handler e as tabelas de método examinadas nesta versão do driver. Não prova que não exista outro caminho RAWUSB em outra classe, contexto ou versão do software. O próximo passo é localizar os consumidores user-mode e verificar como eles constroem a mensagem `0x0206`; sem esse contexto, não devemos tentar usá-la como API de transferência de dados.

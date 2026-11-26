@@ -773,8 +773,8 @@ O callback de leitura Bulk `0x140011120` usa a função `0x1400031DC`, que mapei
 | `0xB` | Poly keypress |
 | `0xC` | Control change |
 | `0xD` | Program change |
-| `0xE` | Channel pressure |
-| `0xF` | PitchBend change / Single Byte |
+| `0xE` | PitchBend change |
+| `0xF` | Single Byte |
 
 A tabela foi extraída das strings e da função de lookup do driver; a rotina de recepção usa o nibble inferior do primeiro byte de cada pacote para selecionar essa descrição. Isso é evidência direta de que o driver entende o formato USB-MIDI Event Packet nos dados recebidos pelo pipe Bulk.
 

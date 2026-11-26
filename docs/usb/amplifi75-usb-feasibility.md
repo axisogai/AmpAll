@@ -816,3 +816,21 @@ https://github.com/axisogai/AmpAll/blob/integration/import-source-baselines/tool
 1. Confirmar se o Windows enumera portas MIDI Line 6/AMPLIFi.
 2. Se houver portas, rastrear estaticamente a relação entre `MIDI_RENDER_STREAMPOINTER`, a criação de USB-MIDI Event Packets e o pipe Bulk OUT.
 3. Só depois pesquisar mensagens SysEx documentadas ou capturadas de uma operação legítima. Nenhuma mensagem MIDI será enviada pelo AmpAll nesta etapa.
+
+
+### Confirmação adicional: dispatch real dos IOCTLs MIDI
+
+Foi localizado o dispatcher interno em `0x14000F340`, associado a uma tabela de métodos cujo slot `+0xE0` aponta para essa rotina. Ele compara explicitamente os códigos:
+
+| IOCTL | Nome interno | Método da classe |
+|---:|---|---:|
+| `0x80002400` | `L6_INTERNAL_IOCTL_MIDI_ACTIVATE` | `+0x490` |
+| `0x80002404` | `L6_INTERNAL_IOCTL_MIDI_DEACTIVATE` | `+0x498` |
+| `0x80002430` | `L6_INTERNAL_IOCTL_MIDI_RENDER_STREAMPOINTER` | `+0x4A0` |
+| `0x80002436` | `L6_INTERNAL_IOCTL_MIDI_RETRIEVE` | `+0x4A8` |
+
+Na tabela de métodos em `.rdata` no endereço relativo `0x3B558`, o slot `+0xE0` aponta para `0x14000F340`; os quatro slots MIDI apontam, respectivamente, para `0x1400107F0`, `0x140010A30`, `0x140010AC0` e `0x1400108D0`. Outras tabelas de classe do mesmo driver repetem os handlers de render/retrieve MIDI.
+
+Os handlers de render e retrieve recuperam um cabeçalho de entrada de 8 bytes, validam o tamanho e encaminham a requisição para uma fila WDF selecionada pelo índice de stream. Isso demonstra que os nomes MIDI encontrados não são apenas strings de diagnóstico: existem códigos internos distintos, um dispatcher que os reconhece e handlers específicos de ativação, desativação, renderização e recuperação de dados MIDI.
+
+**Limite:** a análise estática prova que o driver contém esse caminho MIDI, mas ainda não comprova que o Windows publique uma porta MIDI utilizável para o AMPLIFi 75 nesta instalação, nem que o firmware aceite comandos de edição de presets. O inventário WinMM preparado é o próximo teste necessário, sem envio de mensagens.

@@ -611,3 +611,12 @@ A rotina `0x140021B40`:
 Nesse caminho concreto não foi observada chamada para a rotina de transferência USB control `0x140024100`, nem acesso explícito aos endpoints Bulk `0x81/0x01` ou `0x82/0x02`. Portanto, apesar do nome `IM_BRANDI_RAWUSB`, **o handler recuperado até aqui se comporta como consulta/retorno de estado**, e não como uma transferência Bulk arbitrária.
 
 **Limite:** isso descreve o handler e as tabelas de método examinadas nesta versão do driver. Não prova que não exista outro caminho RAWUSB em outra classe, contexto ou versão do software. O próximo passo é localizar os consumidores user-mode e verificar como eles constroem a mensagem `0x0206`; sem esse contexto, não devemos tentar usá-la como API de transferência de dados.
+
+
+### Precisão sobre o campo de versão retornado
+
+O pedido EP0 `bRequest=0x01` foi tratado na referência técnica independente do AMPLIFi TT como consulta de versão ToneMatch. Portanto, o valor `2.60` observado no AMPLIFi 75 deve ser descrito como **versão ToneMatch retornada por esse pedido**, e não como confirmação independente de toda a versão do firmware principal do amplificador. O valor bruto e os bytes recebidos permanecem exatamente `0x02600000` e `00 00 60 02`.
+
+A compatibilidade oficial do Line 6 Updater 1.28 inclui AMPLIFi 75, mas o fato de o Updater suportar firmware do equipamento não transforma a consulta ToneMatch em uma leitura completa de versão de todos os componentes. Fontes:
+- https://line6.com/software/index.html?locale=en_UK&name=Line+6+Updater&os=All&submit_form=set
+- https://line6.com/support/topic/14129-update-workarounds-long-story/

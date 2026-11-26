@@ -135,6 +135,8 @@ function Process-RecordBytes($Service, [byte[]]$Data) {
         if ($length -gt 0) { [Array]::Copy($all, 8, $recordData, 0, $length) }
         $Service.RecordBuffer.RemoveRange(0, 8 + $length)
         $Service.Responses.Enqueue(@{ Type=$type; Data=$recordData })
+        $preview = if ($recordData.Length -le 64) { Get-Hex $recordData } else { (Get-Hex ([byte[]]$recordData[0..63])) + '...' }
+        Write-Host "[RX RECORD] $($Service.Name) type=$type len=$length data=$preview"
     }
 }
 
@@ -220,6 +222,8 @@ function Send-RsmcPayload([byte[]]$Payload) {
 }
 
 function Process-RsmcFrame($Frame) {
+    $rxHex = if ($Frame.Payload.Length -le 64) { Get-Hex $Frame.Payload } else { (Get-Hex ([byte[]]$Frame.Payload[0..63])) + '...' }
+    Write-Host "[RX RSMC] seq=$($Frame.Seq) ack=$($Frame.Ack) nak=$($Frame.Nak) payload=$($Frame.Payload.Length) bytes: $rxHex"
     $script:PeerAck = [int]$Frame.Ack
     if (-not $script:Synced) {
         $script:RxSeq = [int]$Frame.Seq

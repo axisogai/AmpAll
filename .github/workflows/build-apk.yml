@@ -6,6 +6,7 @@ on:
     paths:
       - 'android/**'
       - 'tools/**'
+      - '!tools/windows/**'
       - '.github/workflows/build-apk.yml'
 
 concurrency:

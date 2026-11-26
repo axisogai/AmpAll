@@ -48,3 +48,16 @@ A workflow Windows executa esse self-test antes do build do projeto .NET Framewo
 ## Próximo passo
 
 Após a validação automatizada, o teste físico necessário será executar o script no Windows com o AMPLIFi 75 ligado e conectado à porta SPP já identificada. O resultado determinará se o serviço Editor aceita o handshake no AMPLIFi 75. Mesmo que tudo funcione, esta etapa ainda não testa leitura de preset nem edição; essas capacidades serão liberadas em etapas separadas e somente após validar a resposta do serviço.
+
+
+## Validação automatizada (2026-11-26)
+
+A workflow Windows concluiu com sucesso:
+
+- Run #17: https://github.com/axisogai/AmpAll/actions/runs/45879621783
+- Commit validado: `b2a08815ea13b76ab6158b24569c858137eccbd1`
+- Self-test: **sucesso** — CRC-16, CRC-32, CONNECT Editor/Librarian, Librarian hello, GET_VERSION e envelope RSMC.
+- Build .NET Framework 4.8: **sucesso**.
+- Artefato do aplicativo Windows: `ampall-windows-net48-release`, ID `15146688029`.
+
+O self-test não abriu porta COM nem enviou bytes a um amplificador. O build valida o código do aplicativo Windows; não equivale a teste físico do probe. O teste físico SPP/Editor continua pendente.

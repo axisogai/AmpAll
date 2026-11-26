@@ -1,0 +1,475 @@
+[CmdletBinding()]
+param(
+    [string]$Port = 'COM3',
+    [string]$LogPath = '',
+    [switch]$SelfTest
+)
+
+$ErrorActionPreference = 'Stop'
+
+function Get-Crc16([byte[]]$Data) {
+    $crc = 0xFFFF
+    foreach ($b in $Data) {
+        $crc = $crc -bxor (($b -band 0xFF) -shl 8)
+        for ($i = 0; $i -lt 8; $i++) {
+            if (($crc -band 0x8000) -ne 0) { $crc = (($crc -shl 1) -bxor 0x1021) -band 0xFFFF }
+            else { $crc = ($crc -shl 1) -band 0xFFFF }
+        }
+    }
+    return [int]($crc -band 0xFFFF)
+}
+
+function Get-U32([byte[]]$Bytes, [int]$Offset) {
+    return [BitConverter]::ToUInt32($Bytes, $Offset)
+}
+
+function Set-U32([byte[]]$Bytes, [int]$Offset, [uint32]$Value) {
+    $v = [BitConverter]::GetBytes($Value)
+    [Array]::Copy($v, 0, $Bytes, $Offset, 4)
+}
+
+function Get-Hex([byte[]]$Bytes) {
+    return [BitConverter]::ToString($Bytes).Replace('-', '')
+}
+
+function Build-Rsmc([int]$Seq, [int]$Ack, [int]$Nak, [byte[]]$Payload) {
+    $b = New-Object byte[] (12 + $Payload.Length)
+    $b[0] = 0x55; $b[1] = 0x55; $b[2] = 0
+    $b[3] = [byte]$Seq; $b[4] = [byte]$Ack; $b[5] = [byte]$Nak
+    [BitConverter]::GetBytes([uint16]$Payload.Length).CopyTo($b, 6)
+    $pcrc = 0
+    if ($Payload.Length -gt 0) { $pcrc = Get-Crc16 $Payload }
+    [BitConverter]::GetBytes([uint16]$pcrc).CopyTo($b, 8)
+    $header = New-Object byte[] 12
+    [Array]::Copy($b, 0, $header, 0, 12)
+    $hcrc = Get-Crc16 $header
+    [BitConverter]::GetBytes([uint16]$hcrc).CopyTo($b, 10)
+    if ($Payload.Length -gt 0) { [Array]::Copy($Payload, 0, $b, 12, $Payload.Length) }
+    return ,$b
+}
+
+function Pad-To4([byte[]]$Payload) {
+    $n = ($Payload.Length + 3) -band 0xFFFFFFFC
+    if ($n -eq $Payload.Length) { return ,$Payload }
+    $b = New-Object byte[] $n
+    [Array]::Copy($Payload, 0, $b, 0, $Payload.Length)
+    return ,$b
+}
+
+function Build-ConnectSegment([int]$Address, [int]$LocalId) {
+    $b = New-Object byte[] 20
+    Set-U32 $b 0 ([uint32]((2 -shl 28) -bor (2 -shl 26) -bor 12))
+    Set-U32 $b 4 ([uint32](($Address -shl 16) -bor $LocalId))
+    Set-U32 $b 8 ([uint32](228 -shl 16))
+    Set-U32 $b 12 ([uint32]((0x21 -shl 24) -bor (1 -shl 8)))
+    Set-U32 $b 16 4096
+    return ,$b
+}
+
+function New-ServiceState([string]$Name, [int]$Address, [int]$LocalId) {
+    return @{
+        Name=$Name; Address=$Address; LocalId=$LocalId; Connected=$false
+        TxCtr=1; TxSent=[long]0; PeerEdge=[long]512; PeerMtu=228
+        RxConsumed=[long]0; LastRxCtr=-1; LastAdvertised=4096; Broken=$false
+        Skip=$(if ($Name -eq 'Librarian') { 4 } else { 0 })
+        RecordBuffer=(New-Object 'System.Collections.Generic.List[byte]')
+        Responses=(New-Object 'System.Collections.Generic.Queue[object]')
+    }
+}
+
+function Build-StreamSegment($Service, [byte[]]$Payload, [int]$Flags) {
+    $Service.TxCtr = ($Service.TxCtr + 1) -band 0xFF
+    $window = [long](4096 + $Service.RxConsumed)
+    if ($window -ne $Service.LastAdvertised) { $Flags = $Flags -bor 0x08 }
+    $Service.LastAdvertised = $window
+    $b = New-Object byte[] (16 + $Payload.Length)
+    Set-U32 $b 0 ([uint32]((1 -shl 28) -bor (2 -shl 26) -bor ($Payload.Length + 8)))
+    Set-U32 $b 4 ([uint32](($Service.Address -shl 16) -bor $Service.LocalId))
+    Set-U32 $b 8 ([uint32](($Flags -shl 24) -bor ($Service.TxCtr -shl 8)))
+    Set-U32 $b 12 ([uint32]$window)
+    if ($Payload.Length -gt 0) { [Array]::Copy($Payload, 0, $b, 16, $Payload.Length) }
+    return ,$b
+}
+
+function Build-DataSegment($Service, [byte[]]$Payload, [int]$Offset, [int]$Count) {
+    $part = New-Object byte[] $Count
+    [Array]::Copy($Payload, $Offset, $part, 0, $Count)
+    $b = Build-StreamSegment $Service $part 0x04
+    $Service.TxSent += $Count
+    return ,$b
+}
+
+function Grow-PeerEdge($Service, [uint32]$NewEdge) {
+    $old = [uint64]($Service.PeerEdge -band 0xFFFFFFFFL)
+    $delta = ([uint64]$NewEdge - $old) -band 0xFFFFFFFFL
+    if ($delta -ge 1 -and $delta -le 0x7FFFFFFF) { $Service.PeerEdge += [long]$delta }
+}
+
+function Process-RecordBytes($Service, [byte[]]$Data) {
+    if ($Service.Skip -gt 0) {
+        $n = [Math]::Min($Service.Skip, $Data.Length)
+        if ($n -gt 0) {
+            $Data = $Data[$n..($Data.Length - 1)]
+            $Service.Skip -= $n
+        }
+        elseif ($Data.Length -eq 0) { return }
+    }
+    if ($Data.Length -gt 0) { $Service.RecordBuffer.AddRange($Data) }
+    while ($Service.RecordBuffer.Count -ge 8) {
+        $all = $Service.RecordBuffer.ToArray()
+        $type = [BitConverter]::ToInt32($all, 0)
+        $length = [BitConverter]::ToInt32($all, 4)
+        if ($length -lt 0 -or $length -gt 600000) {
+            $Service.Broken = $true
+            $Service.RecordBuffer.Clear()
+            Write-Host "[STREAM ERROR] $($Service.Name): tamanho de registro inválido $length"
+            return
+        }
+        if ($Service.RecordBuffer.Count -lt (8 + $length)) { return }
+        $recordData = New-Object byte[] $length
+        if ($length -gt 0) { [Array]::Copy($all, 8, $recordData, 0, $length) }
+        $Service.RecordBuffer.RemoveRange(0, 8 + $length)
+        $Service.Responses.Enqueue(@{ Type=$type; Data=$recordData })
+    }
+}
+
+function Process-BspFrame([byte[]]$Frame) {
+    if ($Frame.Length -lt 8) { return }
+    $w0 = Get-U32 $Frame 0
+    $w1 = Get-U32 $Frame 4
+    $type = [int]($w0 -shr 28)
+    $dst = [int]($w0 -band 0xFFFF)
+    $aux = [int](($w1 -shr 16) -band 0xFFFF)
+    $src = [int]($w1 -band 0xFFFF)
+    $Service = $null
+    if ($aux -eq 0x2002) { $Service = $script:Editor }
+    elseif ($aux -eq 0x2003) { $Service = $script:Librarian }
+    if ($null -eq $Service) { return }
+
+    if ($type -eq 2) {
+        if ($Frame.Length -lt 20) { return }
+        $wBody0 = Get-U32 $Frame 8
+        $wBody1 = Get-U32 $Frame 12
+        $Service.PeerMtu = [int](($wBody0 -shr 16) -band 0xFFFF)
+        if ($Service.PeerMtu -lt 64 -or $Service.PeerMtu -gt 1024) { $Service.PeerMtu = 228 }
+        $Service.LastRxCtr = [int](($wBody1 -shr 8) -band 0xFF)
+        $Service.RxConsumed = 0
+        Grow-PeerEdge $Service (Get-U32 $Frame 16)
+        $Service.Connected = $true
+        Write-Host "[RX CONNECT] $($Service.Name): MTU=$($Service.PeerMtu), peerWindow=$($Service.PeerEdge), src=0x$('{0:X4}' -f $src), aux=0x$('{0:X4}' -f $aux)"
+        return
+    }
+
+    if ($type -ne 1 -or $Frame.Length -lt 16) { return }
+    $env = Get-U32 $Frame 8
+    $ctr = [int](($env -shr 8) -band 0xFF)
+    $window = Get-U32 $Frame 12
+    Grow-PeerEdge $Service $window
+    $inOrder = ($Service.LastRxCtr -lt 0) -or ($ctr -eq (($Service.LastRxCtr + 1) -band 0xFF))
+    if (-not $inOrder) { return }
+    $Service.LastRxCtr = $ctr
+    $payloadLength = $Frame.Length - 16
+    if ($payloadLength -gt 0) {
+        $payload = New-Object byte[] $payloadLength
+        [Array]::Copy($Frame, 16, $payload, 0, $payloadLength)
+        $Service.RxConsumed += $payloadLength
+        Process-RecordBytes $Service $payload
+    }
+    $newWindow = 4096 + $Service.RxConsumed
+    if ($newWindow -ne $Service.LastAdvertised) {
+        $ack = Build-StreamSegment $Service ([byte[]]@()) 0x08
+        Send-RsmcPayload $ack
+    }
+}
+
+function Dispatch-BspPayload([byte[]]$Payload) {
+    $offset = 0
+    while (($offset + 8) -le $Payload.Length) {
+        $w0 = Get-U32 $Payload $offset
+        $dst = [int]($w0 -band 0xFFFF)
+        $total = $dst + 8
+        if ($total -lt 8 -or ($offset + $total) -gt $Payload.Length) { break }
+        $frame = New-Object byte[] $total
+        [Array]::Copy($Payload, $offset, $frame, 0, $total)
+        Process-BspFrame $frame
+        $offset += (($total + 3) -band 0xFFFFFFFC)
+    }
+}
+
+function Send-RsmcHeartbeat {
+    if ($null -eq $script:PortObj -or -not $script:PortObj.IsOpen) { return }
+    $frame = Build-Rsmc $script:TxSeq $script:RxSeq (($script:RxSeq + 8) -band 0xFF) ([byte[]]@())
+    $script:PortObj.Write($frame, 0, $frame.Length)
+    $script:LastRsmcTx = $script:Clock.ElapsedMilliseconds
+}
+
+function Send-RsmcPayload([byte[]]$Payload) {
+    if (-not $script:Synced) { throw 'RSMC não sincronizado' }
+    if ((($script:TxSeq - $script:PeerAck) -band 0xFF) -ge 7) { throw 'Janela RSMC sem crédito; probe abortado sem retransmissão' }
+    $padded = Pad-To4 $Payload
+    $script:TxSeq = ($script:TxSeq + 1) -band 0xFF
+    $frame = Build-Rsmc $script:TxSeq $script:RxSeq (($script:RxSeq + 8) -band 0xFF) $padded
+    $script:PortObj.Write($frame, 0, $frame.Length)
+    $script:LastRsmcTx = $script:Clock.ElapsedMilliseconds
+    Write-Host "[TX RSMC] seq=$($script:TxSeq) ack=$($script:RxSeq) payload=$($padded.Length) bytes: $(Get-Hex $frame)"
+}
+
+function Process-RsmcFrame($Frame) {
+    $script:PeerAck = [int]$Frame.Ack
+    if (-not $script:Synced) {
+        $script:RxSeq = [int]$Frame.Seq
+        $script:HeardFrame = $true
+    }
+    elseif ($Frame.Payload.Length -gt 0) {
+        $expected = ($script:RxSeq + 1) -band 0xFF
+        if ([int]$Frame.Seq -eq $expected) {
+            $script:RxSeq = [int]$Frame.Seq
+            Dispatch-BspPayload $Frame.Payload
+        }
+    }
+    Send-RsmcHeartbeat
+}
+
+function Process-RsmcBuffer {
+    while ($true) {
+        $sync = -1
+        for ($i = 0; $i + 1 -lt $script:RxBuffer.Count; $i++) {
+            if ($script:RxBuffer[$i] -eq 0x55 -and $script:RxBuffer[$i + 1] -eq 0x55) { $sync = $i; break }
+        }
+        if ($sync -lt 0) {
+            $keep = ($script:RxBuffer.Count -gt 0 -and $script:RxBuffer[$script:RxBuffer.Count - 1] -eq 0x55)
+            $remove = $script:RxBuffer.Count - $(if ($keep) { 1 } else { 0 })
+            if ($remove -gt 0) { $script:RxBuffer.RemoveRange(0, $remove) }
+            break
+        }
+        if ($sync -gt 0) { $script:RxBuffer.RemoveRange(0, $sync) }
+        if ($script:RxBuffer.Count -lt 12) { break }
+        $header = $script:RxBuffer.GetRange(0, 12).ToArray()
+        $storedHeader = [BitConverter]::ToUInt16($header, 10)
+        $header[10] = 0; $header[11] = 0
+        if ((Get-Crc16 $header) -ne $storedHeader) {
+            $script:BadHeader++
+            $script:RxBuffer.RemoveAt(0)
+            continue
+        }
+        $length = [BitConverter]::ToUInt16($header, 6)
+        if ($length -gt 228) {
+            $script:BadLength++
+            $script:RxBuffer.RemoveAt(0)
+            continue
+        }
+        if ($script:RxBuffer.Count -lt (12 + $length)) { break }
+        $payload = $script:RxBuffer.GetRange(12, $length).ToArray()
+        $storedPayload = [BitConverter]::ToUInt16($script:RxBuffer.ToArray(), 8)
+        if ($length -gt 0 -and (Get-Crc16 $payload) -ne $storedPayload) {
+            $script:BadPayload++
+            $script:RxBuffer.RemoveRange(0, 12 + $length)
+            continue
+        }
+        $frame = @{
+            Seq=[int]$header[3]; Ack=[int]$header[4]; Nak=[int]$header[5]; Payload=$payload
+        }
+        $script:RxBuffer.RemoveRange(0, 12 + $length)
+        $script:ValidFrames++
+        Process-RsmcFrame $frame
+    }
+}
+
+function Pump([int]$Milliseconds) {
+    $end = $script:Clock.ElapsedMilliseconds + $Milliseconds
+    while ($script:Clock.ElapsedMilliseconds -lt $end) {
+        $available = 0
+        try { $available = $script:PortObj.BytesToRead } catch {}
+        if ($available -gt 0) {
+            $read = New-Object byte[] ([Math]::Min($available, 4096))
+            $n = $script:PortObj.Read($read, 0, $read.Length)
+            for ($i = 0; $i -lt $n; $i++) { $script:RxBuffer.Add($read[$i]) }
+            Process-RsmcBuffer
+        }
+        $now = $script:Clock.ElapsedMilliseconds
+        if ($script:Synced -and ($now - $script:LastRsmcTx) -ge 200) { Send-RsmcHeartbeat }
+        if ($script:Synced -and ($now - $script:LastStreamTx) -ge 1000) {
+            foreach ($svc in @($script:Editor, $script:Librarian)) {
+                if ($svc.Connected) {
+                    $hb = Build-StreamSegment $svc ([byte[]]@()) 0x10
+                    Send-RsmcPayload $hb
+                }
+            }
+            $script:LastStreamTx = $now
+        }
+        if ($available -le 0) { Start-Sleep -Milliseconds 5 }
+    }
+}
+
+function Send-Iap([string]$Message, [int]$WaitMs) {
+    $b = [Text.Encoding]::ASCII.GetBytes($Message)
+    $script:PortObj.Write($b, 0, $b.Length)
+    Write-Host "[TX IAP] $Message"
+    Pump $WaitMs
+}
+
+function Sync-Peer {
+    $deadline = $script:Clock.ElapsedMilliseconds + 6000
+    $nextProbe = 0
+    while ($script:Clock.ElapsedMilliseconds -lt $deadline -and -not $script:HeardFrame) {
+        if ($script:Clock.ElapsedMilliseconds -ge $nextProbe) {
+            Send-RsmcHeartbeat
+            $nextProbe = $script:Clock.ElapsedMilliseconds + 200
+        }
+        Pump 20
+    }
+    if (-not $script:HeardFrame) { return $false }
+    $script:TxSeq = $script:PeerAck
+    $script:Synced = $true
+    Send-RsmcHeartbeat
+    Write-Host "[RSMC] Sincronizado: TXseq=$($script:TxSeq) RXseq=$($script:RxSeq) peerACK=$($script:PeerAck)"
+    return $true
+}
+
+function Send-ServiceBytes($Service, [byte[]]$Data) {
+    $offset = 0
+    $deadline = $script:Clock.ElapsedMilliseconds + 5000
+    while ($offset -lt $Data.Length) {
+        $credit = [int][Math]::Max(0, [Math]::Min([long]::MaxValue, $Service.PeerEdge - $Service.TxSent))
+        $count = [Math]::Min($Data.Length - $offset, [Math]::Min($credit, $Service.PeerMtu - 16))
+        if ($count -le 0) {
+            if ($script:Clock.ElapsedMilliseconds -ge $deadline) { throw "$($Service.Name) sem crédito de stream; abortando sem repetir" }
+            Pump 20
+            continue
+        }
+        $segment = Build-DataSegment $Service $Data $offset $count
+        Send-RsmcPayload $segment
+        $offset += $count
+    }
+}
+
+function Send-Command($Service, [int]$CommandId, [int]$TimeoutMs) {
+    $cmd = New-Object byte[] 8
+    Set-U32 $cmd 0 ([uint32]$CommandId)
+    Set-U32 $cmd 4 0
+    Send-ServiceBytes $Service $cmd
+    $deadline = $script:Clock.ElapsedMilliseconds + $TimeoutMs
+    while ($script:Clock.ElapsedMilliseconds -lt $deadline) {
+        if ($Service.Responses.Count -gt 0) {
+            while ($Service.Responses.Count -gt 0) {
+                $r = $Service.Responses.Dequeue()
+                if ($r.Type -eq 1) { return $r }
+                Write-Host "[$($Service.Name)] Evento type=$($r.Type) len=$($r.Data.Length)"
+            }
+        }
+        Pump 20
+    }
+    return $null
+}
+
+function Show-Query($Service, [int]$CommandId, [string]$Label) {
+    $r = Send-Command $Service $CommandId 4000
+    if ($null -eq $r) {
+        Write-Host "[QUERY TIMEOUT] $Label; sem repetição."
+        return
+    }
+    Write-Host "[QUERY] $Label dataLen=$($r.Data.Length) data=$(Get-Hex $r.Data)"
+    if ($r.Data.Length -ge 4) {
+        $first = [BitConverter]::ToInt32($r.Data, 0)
+        $tail = if ($r.Data.Length -gt 4) { Get-Hex ($r.Data[4..($r.Data.Length - 1)]) } else { '' }
+        Write-Host "[QUERY] $Label primeiroI32=$first (0x$('{0:X8}' -f [uint32]$first)) restante=$tail"
+    }
+}
+
+function Run-Probe {
+    $script:Editor = New-ServiceState 'Editor' 0x03ED 0x2002
+    $script:Librarian = New-ServiceState 'Librarian' 0x03EF 0x2003
+    $script:PortObj = New-Object System.IO.Ports.SerialPort($Port, 115200, [System.IO.Ports.Parity]::None, 8, [System.IO.Ports.StopBits]::One)
+    $script:PortObj.Handshake = [System.IO.Ports.Handshake]::None
+    $script:PortObj.ReadTimeout = 100
+    $script:PortObj.WriteTimeout = 1000
+    $script:PortObj.DtrEnable = $false
+    $script:PortObj.RtsEnable = $false
+    $script:RxBuffer = New-Object 'System.Collections.Generic.List[byte]'
+    $script:Clock = [Diagnostics.Stopwatch]::StartNew()
+    $script:TxSeq = 0; $script:RxSeq = 0; $script:PeerAck = 0
+    $script:Synced = $false; $script:HeardFrame = $false
+    $script:LastRsmcTx = 0; $script:LastStreamTx = 0
+    $script:ValidFrames = 0; $script:BadHeader = 0; $script:BadPayload = 0; $script:BadLength = 0
+
+    try {
+        $script:PortObj.Open()
+        Write-Host "[OPEN] $Port aberto em 115200 8N1."
+        Write-Host "Somente consultas: versão, quantidade de presets e tamanho da tabela de símbolos."
+        Write-Host "Nenhum preset será baixado, carregado, gravado ou alterado."
+        Send-Iap 'IAP x STOP' 500
+        Send-Iap 'IAP x OK' 300
+        Send-Iap 'IAP x START' 600
+        if (-not (Sync-Peer)) { throw 'Sem resposta RSMC válida; nenhum CONNECT foi enviado.' }
+
+        Send-RsmcPayload (Build-ConnectSegment 0x03ED 0x2002)
+        Send-RsmcPayload (Build-ConnectSegment 0x03EF 0x2003)
+        Write-Host '[TX] CONNECT Editor + Librarian enviados.'
+        $deadline = $script:Clock.ElapsedMilliseconds + 5000
+        while ($script:Clock.ElapsedMilliseconds -lt $deadline -and (-not $script:Editor.Connected -or -not $script:Librarian.Connected)) { Pump 20 }
+        Write-Host "[CONNECT] Editor=$($script:Editor.Connected); Librarian=$($script:Librarian.Connected)"
+        if (-not $script:Editor.Connected -or -not $script:Librarian.Connected) {
+            throw 'CONNECT não confirmado nos dois serviços em 5 s; encerrando sem novas tentativas.'
+        }
+
+        $hello = [byte[]](1,0,0,0)
+        Send-ServiceBytes $script:Librarian $hello
+        Write-Host '[TX] Librarian hello 01 00 00 00 enviado.'
+        $deadline = $script:Clock.ElapsedMilliseconds + 3000
+        while ($script:Clock.ElapsedMilliseconds -lt $deadline -and $script:Librarian.Skip -gt 0) { Pump 20 }
+        if ($script:Librarian.Skip -gt 0) {
+            Write-Host '[SKIP] Hello Librarian não confirmado; consultas desse serviço omitidas.'
+        } else {
+            Write-Host '[LIBRARIAN HELLO] recebido.'
+            Show-Query $script:Librarian 1 'Librarian GET_VERSION'
+            Show-Query $script:Librarian 5 'Librarian GET_NUM_PRESETS'
+            Show-Query $script:Librarian 2 'Librarian GET_SYMBOL_TABLE_SIZE'
+        }
+
+        Show-Query $script:Editor 1 'Editor GET_VERSION'
+        Write-Host '[LIMIT] Sem handshake de símbolos, sem leitura de preset e sem comandos de escrita.'
+        Write-Host '[LIMIT] Se Editor GET_VERSION não responder, pode ser necessário o handshake de símbolo do app original; nenhum retry será tentado.'
+    }
+    finally {
+        try {
+            if ($script:PortObj.IsOpen) {
+                $stop = [Text.Encoding]::ASCII.GetBytes('IAP x STOP')
+                $script:PortObj.Write($stop, 0, $stop.Length)
+                Write-Host '[TX] IAP x STOP enviado para encerrar a sessão.'
+                Pump 250
+            }
+        } catch { Write-Host "[CLOSE WARNING] $($_.Exception.Message)" }
+        try { if ($script:PortObj.IsOpen) { $script:PortObj.Close() } } catch {}
+        Write-Host "[CLOSE] Porta fechada. RSMC válidos=$script:ValidFrames; CRC header inválido=$script:BadHeader; CRC payload inválido=$script:BadPayload; comprimento inválido=$script:BadLength."
+    }
+}
+
+if ($SelfTest) {
+    if ((Get-Crc16 ([Text.Encoding]::ASCII.GetBytes('123456789'))) -ne 0x29B1) { throw 'CRC16 self-test falhou' }
+    $ed = Get-Hex (Build-ConnectSegment 0x03ED 0x2002)
+    $lib = Get-Hex (Build-ConnectSegment 0x03EF 0x2003)
+    if ($ed -ne '0C0000280220ED030000E4000001002100100000') { throw "Editor CONNECT vector falhou: $ed" }
+    if ($lib -ne '0C0000280320EF030000E4000001002100100000') { throw "Librarian CONNECT vector falhou: $lib" }
+    $svc = New-ServiceState 'Librarian' 0x03EF 0x2003
+    $hello = Get-Hex (Build-DataSegment $svc ([byte[]](1,0,0,0)) 0 4)
+    if ($hello -ne '0C0000180320EF03000200040010000001000000') { throw "Librarian hello vector falhou: $hello" }
+    $cmd = New-Object byte[] 8; Set-U32 $cmd 0 1; Set-U32 $cmd 4 0
+    if ((Get-Hex $cmd) -ne '0100000000000000') { throw 'GET_VERSION vector falhou' }
+    $wrapped = Get-Hex (Build-Rsmc 106 67 75 (Build-ConnectSegment 0x03ED 0x2002))
+    if ($wrapped -ne '5555006A434B140057E327860C0000280220ED030000E4000001002100100000') { throw "RSMC wrapper vector falhou: $wrapped" }
+    Write-Host 'SELF-TEST OK: CRC16, CONNECT Editor/Librarian, Librarian hello, GET_VERSION e RSMC wrapper.'
+    Write-Host 'Nenhuma porta COM foi aberta e nenhum byte foi enviado.'
+    return
+}
+
+if ([string]::IsNullOrWhiteSpace($LogPath)) {
+    $LogPath = Join-Path $PSScriptRoot ("AmpAll_EditorProbe_{0}.txt" -f (Get-Date -Format 'yyyyMMdd_HHmmss'))
+}
+Write-Host "Relatório: $LogPath"
+Start-Transcript -Path $LogPath -Force | Out-Null
+try {
+    Run-Probe
+}
+finally {
+    Stop-Transcript | Out-Null
+}

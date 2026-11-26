@@ -56,10 +56,14 @@ function Pad-To4([byte[]]$Payload) {
     return ,$b
 }
 
-function Build-ConnectSegment([int]$Address, [int]$LocalId) {
+function Build-ConnectSegment($Service) {
+    $Service.Connected = $false
+    $Service.TxCtr = 1; $Service.TxSent = 0; $Service.RxConsumed = 0
+    $Service.PeerEdge = 512; $Service.PeerMtu = 228
+    $Service.LastRxCtr = -1; $Service.LastAdvertised = 4096; $Service.Broken = $false
     $b = New-Object byte[] 20
     Set-U32 $b 0 ([uint32]((2 -shl 28) -bor (2 -shl 26) -bor 12))
-    Set-U32 $b 4 ([uint32](($Address -shl 16) -bor $LocalId))
+    Set-U32 $b 4 ([uint32](($Service.Address -shl 16) -bor $Service.LocalId))
     Set-U32 $b 8 ([uint32](228 -shl 16))
     Set-U32 $b 12 ([uint32]((0x21 -shl 24) -bor (1 -shl 8)))
     Set-U32 $b 16 4096
@@ -109,7 +113,8 @@ function Process-RecordBytes($Service, [byte[]]$Data) {
     if ($Service.Skip -gt 0) {
         $n = [Math]::Min($Service.Skip, $Data.Length)
         if ($n -gt 0) {
-            $Data = $Data[$n..($Data.Length - 1)]
+            if ($n -ge $Data.Length) { $Data = [byte[]]@() }
+            else { $Data = $Data[$n..($Data.Length - 1)] }
             $Service.Skip -= $n
         }
         elseif ($Data.Length -eq 0) { return }
@@ -402,8 +407,8 @@ function Run-Probe {
         Send-Iap 'IAP x START' 600
         if (-not (Sync-Peer)) { throw 'Sem resposta RSMC válida; nenhum CONNECT foi enviado.' }
 
-        Send-RsmcPayload (Build-ConnectSegment 0x03ED 0x2002)
-        Send-RsmcPayload (Build-ConnectSegment 0x03EF 0x2003)
+        Send-RsmcPayload (Build-ConnectSegment $script:Editor)
+        Send-RsmcPayload (Build-ConnectSegment $script:Librarian)
         Write-Host '[TX] CONNECT Editor + Librarian enviados.'
         $deadline = $script:Clock.ElapsedMilliseconds + 5000
         while ($script:Clock.ElapsedMilliseconds -lt $deadline -and (-not $script:Editor.Connected -or -not $script:Librarian.Connected)) { Pump 20 }
@@ -446,8 +451,10 @@ function Run-Probe {
 
 if ($SelfTest) {
     if ((Get-Crc16 ([Text.Encoding]::ASCII.GetBytes('123456789'))) -ne 0x29B1) { throw 'CRC16 self-test falhou' }
-    $ed = Get-Hex (Build-ConnectSegment 0x03ED 0x2002)
-    $lib = Get-Hex (Build-ConnectSegment 0x03EF 0x2003)
+    $edState = New-ServiceState 'Editor' 0x03ED 0x2002
+    $libState = New-ServiceState 'Librarian' 0x03EF 0x2003
+    $ed = Get-Hex (Build-ConnectSegment $edState)
+    $lib = Get-Hex (Build-ConnectSegment $libState)
     if ($ed -ne '0C0000280220ED030000E4000001002100100000') { throw "Editor CONNECT vector falhou: $ed" }
     if ($lib -ne '0C0000280320EF030000E4000001002100100000') { throw "Librarian CONNECT vector falhou: $lib" }
     $svc = New-ServiceState 'Librarian' 0x03EF 0x2003
@@ -455,7 +462,7 @@ if ($SelfTest) {
     if ($hello -ne '0C0000180320EF03000200040010000001000000') { throw "Librarian hello vector falhou: $hello" }
     $cmd = New-Object byte[] 8; Set-U32 $cmd 0 1; Set-U32 $cmd 4 0
     if ((Get-Hex $cmd) -ne '0100000000000000') { throw 'GET_VERSION vector falhou' }
-    $wrapped = Get-Hex (Build-Rsmc 106 67 75 (Build-ConnectSegment 0x03ED 0x2002))
+    $wrapped = Get-Hex (Build-Rsmc 106 67 75 (Build-ConnectSegment (New-ServiceState 'Editor' 0x03ED 0x2002)))
     if ($wrapped -ne '5555006A434B140057E327860C0000280220ED030000E4000001002100100000') { throw "RSMC wrapper vector falhou: $wrapped" }
     Write-Host 'SELF-TEST OK: CRC16, CONNECT Editor/Librarian, Librarian hello, GET_VERSION e RSMC wrapper.'
     Write-Host 'Nenhuma porta COM foi aberta e nenhum byte foi enviado.'

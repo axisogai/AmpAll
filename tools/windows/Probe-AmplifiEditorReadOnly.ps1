@@ -681,14 +681,14 @@ if ($SelfTest) {
     # Decode a minimal synthetic preset envelope and reject a truncated record.
     $synthetic=New-Object 'System.Collections.Generic.List[byte]'
     $part=New-Object byte[] 10
-    Set-U32 $part 0 0x80000000; [BitConverter]::GetBytes([uint16]2).CopyTo($part,4); Set-U32 $part 6 1
+    [BitConverter]::GetBytes([int32]::MinValue).CopyTo($part,0); [BitConverter]::GetBytes([uint16]2).CopyTo($part,4); Set-U32 $part 6 1
     $synthetic.AddRange($part)
     $magic=New-Object byte[] 14
-    Set-U32 $magic 0 0x80000001; [BitConverter]::GetBytes([uint16]4).CopyTo($magic,4); Set-U32 $magic 6 4
+    [BitConverter]::GetBytes([int32]([int32]::MinValue+1)).CopyTo($magic,0); [BitConverter]::GetBytes([uint16]4).CopyTo($magic,4); Set-U32 $magic 6 4
     [Text.Encoding]::ASCII.GetBytes('PSRP').CopyTo($magic,10)
     $synthetic.AddRange($magic)
     $end=New-Object byte[] 6
-    Set-U32 $end 0 0x80000002; [BitConverter]::GetBytes([uint16]0).CopyTo($end,4)
+    [BitConverter]::GetBytes([int32]([int32]::MinValue+2)).CopyTo($end,0); [BitConverter]::GetBytes([uint16]0).CopyTo($end,4)
     $synthetic.AddRange($end)
     $decodeTest=Get-PresetDecodeReport ($synthetic.ToArray()) ([string[]]@())
     if (-not $decodeTest.IsValid -or $decodeTest.RecordCount -ne 3) { throw 'Preset decode self-test falhou.' }

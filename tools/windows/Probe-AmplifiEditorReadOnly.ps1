@@ -399,7 +399,12 @@ function Get-Crc32([byte[]]$Data) {
 function Run-Probe {
     $script:Editor = New-ServiceState 'Editor' 0x03ED 0x2002
     $script:Librarian = New-ServiceState 'Librarian' 0x03EF 0x2003
-    $script:PortObj = New-Object System.IO.Ports.SerialPort($Port, 115200, [System.IO.Ports.Parity]::None, 8, [System.IO.Ports.StopBits]::One)
+    $script:PortObj = New-Object System.IO.Ports.SerialPort
+    $script:PortObj.PortName = $Port
+    $script:PortObj.BaudRate = 115200
+    $script:PortObj.Parity = [System.IO.Ports.Parity]::None
+    $script:PortObj.DataBits = 8
+    $script:PortObj.StopBits = [System.IO.Ports.StopBits]::One
     $script:PortObj.Handshake = [System.IO.Ports.Handshake]::None
     $script:PortObj.ReadTimeout = 100
     $script:PortObj.WriteTimeout = 1000

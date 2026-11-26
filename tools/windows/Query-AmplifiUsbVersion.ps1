@@ -21,8 +21,8 @@ public static class AmpAllUsbVersionProbe
     private const uint IOCTL_L6_MESSAGE = 0x80002000;
     private const uint IM_USB_CONTROL_PACKET = 0x0207;
 
-    private static readonly Guid UsbDeviceInterface =
-        new Guid("A5DCBF10-6530-11D2-901F-00C04FB951ED");
+    private static readonly Guid Line6InterposerInterface =
+        new Guid("DB88D911-BDE3-443A-9BFF-D29F59653E89");
 
     [StructLayout(LayoutKind.Sequential)]
     private struct SP_DEVICE_INTERFACE_DATA
@@ -74,7 +74,7 @@ public static class AmpAllUsbVersionProbe
 
     public static string Query()
     {
-        Guid guid = UsbDeviceInterface;
+        Guid guid = Line6InterposerInterface;
         IntPtr set = SetupDiGetClassDevs(
             ref guid, IntPtr.Zero, IntPtr.Zero,
             DIGCF_PRESENT | DIGCF_DEVICEINTERFACE);
@@ -139,7 +139,7 @@ public static class AmpAllUsbVersionProbe
 
         if (devicePath == null)
             throw new InvalidOperationException(
-                "USB interface for Line 6 AMPLIFi 75 (VID_0E41, PID_5061) not found.");
+                "Line 6 InterposerDevice interface for AMPLIFi 75 (VID_0E41, PID_5061) not found.");
 
         IntPtr handle = CreateFile(
             devicePath, GENERIC_READ | GENERIC_WRITE,

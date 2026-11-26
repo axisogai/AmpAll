@@ -405,6 +405,88 @@ function Get-Crc32([byte[]]$Data) {
     return [uint32](($crc -band 0xFFFFFFFFL) -bxor 0xFFFFFFFFL)
 }
 
+
+function Get-PresetDecodeReport([byte[]]$Body, [string[]]$SymbolNames) {
+    $lines = New-Object 'System.Collections.Generic.List[string]'
+    $offset = 0; $recordCount = 0; $hasSection = $false; $hasMagic = $false; $hasSectionEnd = $false
+    $lines.Add("Tamanho bruto: $($Body.Length) bytes")
+    while (($offset + 6) -le $Body.Length) {
+        $start = $offset; $key = [BitConverter]::ToInt32($Body,$offset); $type = [BitConverter]::ToUInt16($Body,$offset+4); $offset += 6
+        $raw = [byte[]]@(); $value = ''
+        switch ($type) {
+            0 { $value = '(sem payload)' }
+            { $_ -in 1,2,3,7 } {
+                if (($offset+4) -gt $Body.Length) { $offset=$start; break }
+                $raw=$Body[$offset..($offset+3)]; $offset+=4
+                if ($type -eq 3) { $value=[BitConverter]::ToSingle($raw,0).ToString('R',[Globalization.CultureInfo]::InvariantCulture) }
+                else { $value=[BitConverter]::ToInt32($raw,0).ToString() }
+            }
+            4 {
+                if (($offset+4) -gt $Body.Length) { $offset=$start; break }
+                $len=[BitConverter]::ToInt32($Body,$offset); $offset+=4
+                if ($len -lt 0 -or ($offset+$len) -gt $Body.Length) { $offset=$start; break }
+                if ($len -gt 0) { $raw=$Body[$offset..($offset+$len-1)] }
+                $offset+=$len; $value=[Text.Encoding]::ASCII.GetString($raw).TrimEnd([char]0)
+            }
+            default { $offset=$start; break }
+        }
+        if ($offset -eq $start) { break }
+        $recordCount++
+        $keyName = switch ($key) {
+            -2147483648 { $hasSection=$true; 'SECTION' }
+            -2147483647 { $hasMagic=$true; 'MAGIC' }
+            -2147483646 { $hasSectionEnd=$true; 'SECTION_END' }
+            -2147483645 { 'BLOCK' }
+            -2147483643 { 'FLOW' }
+            -2147483642 { 'PARAM_COUNT' }
+            default { if ($key -ge 0 -and $key -lt $SymbolNames.Length) { "SYM:$($SymbolNames[$key])" } else { "KEY:0x$('{0:X8}' -f [uint32]$key)" } }
+        }
+        if ($type -eq 4 -and $key -eq -2147483647 -and $value -notin @('PSRP','TRTG')) { $lines.Add("AVISO: magic inesperado '$value'") }
+        $lines.Add(('{0:D4} offset={1} key={2} type={3} value={4}' -f $recordCount,$start,$keyName,$type,$value))
+    }
+    $tail = $Body.Length-$offset
+    if ($tail -gt 0) { $lines.Add("Cauda não decodificada: $tail bytes (preservada no arquivo bruto).") }
+    $valid = ($recordCount -ge 3 -and $hasSection -and $hasMagic -and $hasSectionEnd)
+    $lines.Insert(1,"Registros reconhecidos: $recordCount")
+    $lines.Insert(2,"Estrutura básica: $(if ($valid) {'válida'} else {'NÃO VALIDADA'})")
+    return [pscustomobject]@{IsValid=$valid;RecordCount=$recordCount;TailBytes=$tail;Text=($lines -join [Environment]::NewLine)}
+}
+
+function Save-LivePreset($Response, [string[]]$SymbolNames) {
+    if ($null -eq $Response) { throw 'GET_PRESET_FILE (-1) expirou; nenhuma repetição será feita.' }
+    if ($Response.Type -ne 1) { throw "Tipo de registro inesperado: $($Response.Type)" }
+    if ($Response.Data.Length -lt 5) { throw "Resposta curta demais: $($Response.Data.Length) bytes." }
+    $result=[BitConverter]::ToInt32($Response.Data,0)
+    if ($result -ne 0) { throw "GET_PRESET_FILE (-1) retornou erro: $result" }
+    $body=New-Object byte[] ($Response.Data.Length-4)
+    [Array]::Copy($Response.Data,4,$body,0,$body.Length)
+    if ($body.Length -lt 32 -or $body.Length -gt 4096) { throw "Tamanho do timbre fora do limite seguro (32..4096): $($body.Length)." }
+    $decoded=Get-PresetDecodeReport $body $SymbolNames
+    if (-not $decoded.IsValid) { throw "Timbre recebido ($($body.Length) bytes), mas estrutura não validada; não será apresentado como decodificado." }
+    $folder=Split-Path -Parent $script:LogPath
+    $stamp=Get-Date -Format 'yyyyMMdd_HHmmss'
+    $rawPath=Join-Path $folder ("AmpAll_LivePreset_{0}.bin" -f $stamp)
+    $reportPath=Join-Path $folder ("AmpAll_LivePreset_{0}_decoded.txt" -f $stamp)
+    [IO.File]::WriteAllBytes($rawPath,$body)
+    $report=@(
+        'AmpAll — leitura somente do timbre ativo'
+        "Data: $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')"
+        'Comando: Librarian GET_PRESET_FILE (0x0B)'
+        'Índice solicitado: -1 (0xFFFFFFFF)'
+        "Código de resultado: $result"
+        "Bytes recebidos: $($body.Length)"
+        "SHA256: $((Get-FileHash -LiteralPath $rawPath -Algorithm SHA256).Hash)"
+        ''
+        $decoded.Text
+        ''
+        "Arquivo bruto: $rawPath"
+    ) -join [Environment]::NewLine
+    [IO.File]::WriteAllText($reportPath,$report,[Text.UTF8Encoding]::new($false))
+    Write-Host "[LIVE PRESET] $($body.Length) bytes; $($decoded.RecordCount) registros; cauda=$($decoded.TailBytes)."
+    Write-Host "[LIVE PRESET RAW] $rawPath"
+    Write-Host "[LIVE PRESET REPORT] $reportPath"
+}
+
 function Run-Probe {
     $script:Editor = New-ServiceState 'Editor' 0x03ED 0x2002
     $script:Librarian = New-ServiceState 'Librarian' 0x03EF 0x2003
@@ -429,8 +511,8 @@ function Run-Probe {
     try {
         $script:PortObj.Open()
         Write-Host "[OPEN] $Port aberto em 115200 8N1."
-        Write-Host "Somente consultas: versões, quantidade de presets, tabela de símbolos e handshakes de serviço."
-        Write-Host "Nenhum preset será baixado, carregado, gravado ou alterado."
+        Write-Host "Consultas somente leitura: inicialização, tabela de símbolos e timbre ATIVO (-1)."
+        Write-Host "Nenhum slot salvo (0..99) será consultado; nenhum preset será carregado, gravado ou alterado."
         Send-Iap 'IAP x STOP' 500
         Send-Iap 'IAP x OK' 300
         Send-Iap 'IAP x START' 600
@@ -525,7 +607,16 @@ function Run-Probe {
         Show-Query $script:Editor 0x0F 'Editor GET_DIRTY_STATE' | Out-Null
         Show-Query $script:Editor 0x10 'Editor GET_FBV_STATUS' | Out-Null
 
-        Write-Host '[LIMIT] Sessão de serviços e handshakes concluídos. Nenhum preset foi lido/carregado/gravado; nenhum parâmetro foi alterado.'
+        # Android original: GET_PRESET_FILE (0x0B), exclusively LIVE_PRESET (-1).
+        # No size query, no saved-slot scan, and no write/load/save command.
+        $liveIndex=[BitConverter]::GetBytes([int32]-1)
+        if ((Get-Hex $liveIndex) -ne 'FFFFFFFF') { throw 'Codificação LIVE_PRESET inesperada.' }
+        $liveCommand=Get-Hex (Build-CommandRecord 0x0B $liveIndex)
+        if ($liveCommand -ne '0B00000004000000FFFFFFFF') { throw "Vetor GET_PRESET_FILE(-1) inesperado: $liveCommand" }
+        Write-Host "[LIVE PRESET TX] GET_PRESET_FILE 0x0B, índice -1; $liveCommand"
+        $liveRecord=Send-Command $script:Librarian 0x0B $liveIndex 15000
+        Save-LivePreset $liveRecord $names
+        Write-Host '[LIMIT] Timbre ativo lido e validado. Nenhum slot salvo foi consultado; nada foi carregado/gravado; nenhum parâmetro foi alterado.'
     }
     finally {
         try {
@@ -573,7 +664,25 @@ if ($SelfTest) {
     if (-not $script:Editor.Connected -or -not $script:Librarian.Connected) {
         throw "Inbound CONNECT state self-test falhou: Editor=$($script:Editor.Connected), Librarian=$($script:Librarian.Connected)"
     }
-    Write-Host 'SELF-TEST OK: CRC16, CONNECT Editor/Librarian, Librarian hello, GET_VERSION e RSMC wrapper.'
+    $liveIndex=[BitConverter]::GetBytes([int32]-1)
+    $liveVector=Get-Hex (Build-CommandRecord 0x0B $liveIndex)
+    if ($liveVector -ne '0B00000004000000FFFFFFFF') { throw "GET_PRESET_FILE(-1) vector falhou: $liveVector" }
+
+    $parserSvc=New-ServiceState 'Librarian' 0x03EF 0x2003
+    $recordBytes=New-Object byte[] 12
+    Set-U32 $recordBytes 0 1; Set-U32 $recordBytes 4 4; Set-U32 $recordBytes 8 0
+    Process-RecordBytes $parserSvc ([byte[]]$recordBytes[0..5])
+    if ($parserSvc.Responses.Count -ne 0) { throw 'Parser aceitou registro incompleto.' }
+    Process-RecordBytes $parserSvc ([byte[]]$recordBytes[6..11])
+    if ($parserSvc.Responses.Count -ne 1) { throw 'Parser não remontou resposta fragmentada.' }
+    $parsed=$parserSvc.Responses.Dequeue()
+    if ($parsed.Type -ne 1 -or $parsed.Data.Length -ne 4 -or [BitConverter]::ToInt32($parsed.Data,0) -ne 0) { throw 'Resposta fragmentada incorreta.' }
+    $badSvc=New-ServiceState 'Librarian' 0x03EF 0x2003
+    $badHeader=New-Object byte[] 8; Set-U32 $badHeader 0 1; Set-U32 $badHeader 4 600001
+    Process-RecordBytes $badSvc $badHeader
+    if (-not $badSvc.Broken) { throw 'Parser não rejeitou tamanho de registro excessivo.' }
+
+    Write-Host 'SELF-TEST OK: CRC16/CRC32, CONNECT, hello, RSMC, GET_PRESET_FILE(-1), resposta fragmentada e registro malformado.'
     Write-Host 'Nenhuma porta COM foi aberta e nenhum byte foi enviado.'
     return
 }
@@ -581,6 +690,7 @@ if ($SelfTest) {
 if ([string]::IsNullOrWhiteSpace($LogPath)) {
     $LogPath = Join-Path $PSScriptRoot ("AmpAll_EditorProbe_{0}.txt" -f (Get-Date -Format 'yyyyMMdd_HHmmss'))
 }
+ $script:LogPath = $LogPath
 Write-Host "Relatório: $LogPath"
 Start-Transcript -Path $LogPath -Force | Out-Null
 try {

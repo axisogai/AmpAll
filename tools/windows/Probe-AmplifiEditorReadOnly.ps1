@@ -459,9 +459,21 @@ function Run-Probe {
         } else {
             throw "Tamanho retornado da tabela não confere: esperado=$expectedSize recebido=$($tableRecord.Data.Length)"
         }
+        if ($symbolTable.Length -lt 8) { throw 'Tabela de símbolos menor que o cabeçalho mínimo.' }
+        $symbolCount = [BitConverter]::ToInt32($symbolTable, 0)
+        $declaredSize = [BitConverter]::ToInt32($symbolTable, 4)
+        $nameOffset64 = 8L + ([long]$symbolCount * 12L)
+        if ($symbolCount -lt 1 -or $symbolCount -gt 100000 -or $declaredSize -ne $symbolTable.Length -or $nameOffset64 -ge $symbolTable.Length) {
+            throw "Cabeçalho de tabela inválido: count=$symbolCount total=$declaredSize bytes=$($symbolTable.Length)"
+        }
+        $nameOffset = [int]$nameOffset64
+        $nameBlob = [Text.Encoding]::ASCII.GetString($symbolTable, $nameOffset, $symbolTable.Length - $nameOffset)
+        $names = $nameBlob.Split([char]0)
+        while ($names.Length -gt 0 -and $names[$names.Length - 1] -eq '') { $names = $names[0..($names.Length - 2)] }
+        if ($names.Length -ne $symbolCount) { throw "Quantidade de nomes não confere: header=$symbolCount nomes=$($names.Length)" }
         $crc = Get-Crc32 $symbolTable
         $crcArgs = [BitConverter]::GetBytes([uint32]$crc)
-        Write-Host "[SYMBOLS] Tabela recebida: $($symbolTable.Length) bytes; CRC32=0x$('{0:X8}' -f $crc)."
+        Write-Host "[SYMBOLS] Tabela validada: $($symbolTable.Length) bytes, $symbolCount símbolos; CRC32=0x$('{0:X8}' -f $crc)."
 
         $libHandshake = Send-Command $script:Librarian 4 $crcArgs 4000
         if ($null -eq $libHandshake -or $libHandshake.Data.Length -lt 4 -or [BitConverter]::ToInt32($libHandshake.Data, 0) -ne 0) {

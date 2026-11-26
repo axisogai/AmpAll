@@ -7,6 +7,7 @@ on:
     paths:
       - 'windows/source/AMPLIFiRemoteTest-v1.5.7-net48-source.zip'
       - 'windows/overlays/**'
+      - 'tools/windows/**'
       - '.github/workflows/build-windows.yml'
 
 concurrency:
@@ -53,6 +54,11 @@ jobs:
           if (-not (Select-String -Path $patched -Pattern "Before synchronization, track the peer" -Quiet)) {
             throw "The synchronized RSMC state-machine overlay was not applied."
           }
+
+      - name: Self-test read-only Editor probe
+        shell: powershell
+        run: |
+          & ".\\tools\\windows\\Probe-AmplifiEditorReadOnly.ps1" -SelfTest
 
       - uses: microsoft/setup-msbuild@v2
 

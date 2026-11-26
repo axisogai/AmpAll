@@ -661,3 +661,52 @@ https://github.com/microsoft/Windows-Driver-Frameworks/blob/main/src/publicinc/w
 Isso fecha a interpretação dos buffers: o handler recupera os buffers de entrada/saída do pedido WDF, interpreta o SETUP packet recebido e encaminha a operação por uma DDI específica de transferência control síncrona. A evidência é muito mais específica que uma simples chamada indireta genérica.
 
 **Importante:** a rotina analisada é uma transferência de controle USB (EP0). As DDIs de leitura/escrita de pipe Bulk são outras funções WDF, com índices diferentes; não foram identificadas nesta cadeia. Isso não fornece base para enviar comandos de Editor ou dados de preset às interfaces Bulk.
+
+
+## Evidência estática de pipes Bulk no driver Line 6 (2026-11-25)
+
+A desassemblagem avançou além da consulta EP0 e identificou uso real das APIs WDF de pipes no driver `l6Amplifi.sys`.
+
+### Enumeração das interfaces e pipes
+
+A rotina em torno de `0x140005A4A`–`0x1400060A8`:
+- consulta o número de interfaces do dispositivo com a DDI WDF na entrada `+0xA48`;
+- obtém handles para as interfaces de índice 0, 1, 2, 3 e 4 usando a entrada `+0xB50`;
+- seleciona a configuração multi-interface;
+- itera as interfaces e seus pipes configurados;
+- obtém cada pipe com `WdfUsbInterfaceGetConfiguredPipe` (entrada `+0xB68`);
+- consulta direção com `WdfUsbTargetPipeIsInEndpoint` (entrada `+0xAB0`) e informações com `WdfUsbTargetPipeGetInformation` (entrada `+0xAA8`);
+- classifica o tipo pelo campo `PipeType` da estrutura `WDF_USB_PIPE_INFORMATION` e armazena handles separados para as direções/tipos.
+
+A estrutura pública confirma que `PipeType` fica no campo após `Size`, `MaximumPacketSize`, `EndpointAddress`, `Interval` e `SettingIndex`; a enumeração WDF inclui os tipos Control, Isochronous, Bulk e Interrupt:
+- https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdfusb/ns-wdfusb-_wdf_usb_pipe_information
+- https://learn.microsoft.com/fr-fr/windows-hardware/drivers/ddi/wdfusb/ne-wdfusb-_wdf_usb_pipe_type
+
+### Leitura contínua e escrita
+
+Foram identificados os seguintes caminhos no binário:
+
+| Endereço/caminho | Entrada WDF | Função observada |
+|---|---|---|
+| `0x140010CE4`, tabela `+0xAF0` (índice 350) | `WdfUsbTargetPipeConfigContinuousReader` | configura leitura contínua em um pipe IN, com callback `0x140012320` |
+| callback `0x140012320` | chama `0x140011120` | processa dados recebidos; examina campos/nibbles e encaminha registros a rotinas internas |
+| `0x14001196F`, tabela `+0xAD8` (índice 347) | `WdfUsbTargetPipeFormatRequestForWrite` | formata uma requisição de escrita para um pipe |
+| `0x1400119C8`, tabela `+0x7E8` | `WdfRequestSend` | envia a requisição de escrita |
+
+A documentação Microsoft esclarece que o leitor contínuo só pode ser configurado em pipe Bulk ou Interrupt com endpoint IN. Como os descritores fornecidos para o AMPLIFi 75 mostram interfaces vendor-specific com Bulk IN/OUT e não mostram endpoints Interrupt, esse caminho de leitura contínua é compatível com o uso de um dos pipes Bulk IN proprietários:
+https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdfusb/nf-wdfusb-wdfusbtargetpipeconfigcontinuousreader
+
+A documentação WDF também descreve `WdfUsbTargetPipeFormatRequestForWrite` como o mecanismo para formatar uma requisição de escrita assíncrona em pipe USB, posteriormente enviada com `WdfRequestSend`:
+https://learn.microsoft.com/en-us/windows-hardware/drivers/wdf/working-with-usb-pipes
+
+### O que esta descoberta prova — e o que não prova
+
+- O driver Line 6 não se limita ao EP0: ele enumera interfaces/pipe handles e contém caminhos ativos de leitura contínua e escrita em pipes.
+- O callback de leitura contém um parser próprio de dados recebidos, indicando um fluxo proprietário além do áudio isócrono.
+- Os descritores do AMPLIFi 75 identificam exatamente dois pares Bulk vendor-specific: interface 0 (`0x81/0x01`) e interface 1 (`0x82/0x02`). Portanto, a infraestrutura WDF de Bulk é relevante para as interfaces proprietárias presentes no equipamento.
+- **Ainda não foi provado qual dos dois pares é usado por cada instância do driver**, nem que o fluxo seja o Editor/Librarian. O driver também atende atualização/serviços proprietários; a existência de leitura/escrita Bulk não significa que o firmware stock aceite o protocolo SPP/RSMC/BSP sobre USB.
+- O código de escrita localizado prepara e envia requisições de pipe, mas a análise não identificou ainda o conteúdo funcional dessas mensagens nem um cliente user-mode que as use para presets.
+
+### Próximo alvo
+
+Rastrear a seleção de interface/pipe que alimenta o objeto com leitor contínuo, os campos de endpoint gravados no contexto e o conteúdo do callback `0x140011120`. Em paralelo, localizar quem envia as requisições de escrita e se o fluxo está associado ao subsistema UUE/atualização ou a um serviço de aplicação. Nenhuma transferência Bulk foi enviada pelo AmpAll ao equipamento.

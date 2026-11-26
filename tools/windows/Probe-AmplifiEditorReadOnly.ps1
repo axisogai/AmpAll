@@ -258,7 +258,7 @@ function Process-RsmcBuffer {
             continue
         }
         $length = [BitConverter]::ToUInt16($header, 6)
-        if ($length -gt 228) {
+        if ($length -gt 4096) {
             $script:BadLength++
             $script:RxBuffer.RemoveAt(0)
             continue
@@ -385,15 +385,15 @@ function Show-Query($Service, [int]$CommandId, [string]$Label, [int]$TimeoutMs =
 }
 
 function Get-Crc32([byte[]]$Data) {
-    [uint32]$crc = 0xFFFFFFFF
+    [long]$crc = 0xFFFFFFFFL
     foreach ($b in $Data) {
-        $crc = $crc -bxor [uint32]$b
+        $crc = $crc -bxor [long]$b
         for ($i = 0; $i -lt 8; $i++) {
-            if (($crc -band 1) -ne 0) { $crc = (($crc -shr 1) -bxor 0xEDB88320) }
+            if (($crc -band 1) -ne 0) { $crc = (($crc -shr 1) -bxor 0xEDB88320L) }
             else { $crc = $crc -shr 1 }
         }
     }
-    return [uint32]($crc -bxor 0xFFFFFFFF)
+    return [uint32](($crc -band 0xFFFFFFFFL) -bxor 0xFFFFFFFFL)
 }
 
 function Run-Probe {
@@ -496,6 +496,7 @@ function Run-Probe {
 
 if ($SelfTest) {
     if ((Get-Crc16 ([Text.Encoding]::ASCII.GetBytes('123456789'))) -ne 0x29B1) { throw 'CRC16 self-test falhou' }
+    if ((Get-Crc32 ([Text.Encoding]::ASCII.GetBytes('123456789'))) -ne 0xCBF43926) { throw 'CRC32 self-test falhou' }
     $edState = New-ServiceState 'Editor' 0x03ED 0x2002
     $libState = New-ServiceState 'Librarian' 0x03EF 0x2003
     $ed = Get-Hex (Build-ConnectSegment $edState)

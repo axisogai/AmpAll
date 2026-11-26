@@ -559,3 +559,36 @@ O SETUP usado no teste físico do AmpAll foi `C0 01 00 00 00 00 04 00`: `bmReque
 O verificador foi ajustado para reutilizar o tipo C# `AmpAllUsbVersionProbe` quando ele já existe na sessão PowerShell, evitando a exceção `TYPE_ALREADY_EXISTS` ao executar o script mais de uma vez na mesma janela. O ajuste não altera a enumeração, o IOCTL, o SETUP packet nem a operação somente leitura.
 
 Commit do ajuste: `45b61bb038e8242a60cf5418f4d4713ca0faec6c`.
+
+
+### Rastreamento até a operação de transporte de controle USB
+
+A rotina `0x1400252E0` encaminha o SETUP packet ao método `+0x2A0` do mesmo objeto. Nas tabelas de função que contêm o handler `+0x170` (`0x140004AA0`), a entrada `+0x2A0` aponta para `0x140024100`.
+
+A rotina `0x140024100` apresenta características compatíveis com a execução de uma transferência USB control síncrona pelo driver:
+
+- recebe ponteiro para SETUP e buffer de dados;
+- verifica o ponteiro e o campo `wLength` no deslocamento 6 do SETUP;
+- exige buffer de dados quando `wLength` é diferente de zero;
+- usa o handle/objeto de dispositivo armazenado no campo `+0xB8`;
+- prepara uma estrutura de requisição e chama uma função da tabela de funções WDF por meio do contexto global do driver;
+- contém caminho de repetição/espera limitado (contador comparado com `0xEA60`) e trata estados de sucesso/erro antes de retornar o tamanho/resultado.
+
+A análise permite afirmar que o handler `0x0207` não termina na validação do SETUP: ele alcança uma rotina inferior que prepara e encaminha uma operação de controle USB ao dispositivo por meio da infraestrutura WDF. Não foi identificado com segurança, apenas pelo deslocamento da tabela WDF, o nome exato da função WDF chamada; portanto, não atribuímos um nome de API específico.
+
+### Cadeia de execução atualmente sustentada
+
+```text
+DeviceIoControl(IOCTL 0x80002000)
+  -> mensagem Interposer 0x0207
+    -> dispatcher de mensagens 0x140023940
+      -> método +0x170 / thunk 0x140004AA0
+        -> handler 0x1400252E0
+          -> validação do SETUP e wLength
+            -> método +0x2A0 / 0x140024100
+              -> preparação e chamada da operação USB control via WDF
+```
+
+O teste físico do usuário percorreu essa cadeia com o pedido IN `C0 01 00 00 00 00 04 00` e recebeu `00 00 60 02`. Assim, a cadeia de consulta EP0/Interposer está confirmada no AMPLIFi 75.
+
+**Limite preservado:** isso identifica o caminho de controle EP0, não o transporte Bulk. A interface de controle USB de versão não é, por si só, uma API de edição de presets. O caminho `0x0206 / IM_BRANDI_RAWUSB` continua sem mapeamento funcional suficiente para ser usado pelo AmpAll.

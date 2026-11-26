@@ -195,5 +195,8 @@ public static class AmpAllUsbVersionProbe
 
 '@
 
-Add-Type -TypeDefinition $source -Language CSharp
+# Reuse the type if this script is run again in the same PowerShell session.
+if (-not ("AmpAllUsbVersionProbe" -as [type])) {
+    Add-Type -TypeDefinition $source -Language CSharp
+}
 [ AmpAllUsbVersionProbe ]::Query()

@@ -710,3 +710,29 @@ https://learn.microsoft.com/en-us/windows-hardware/drivers/wdf/working-with-usb-
 ### Próximo alvo
 
 Rastrear a seleção de interface/pipe que alimenta o objeto com leitor contínuo, os campos de endpoint gravados no contexto e o conteúdo do callback `0x140011120`. Em paralelo, localizar quem envia as requisições de escrita e se o fluxo está associado ao subsistema UUE/atualização ou a um serviço de aplicação. Nenhuma transferência Bulk foi enviada pelo AmpAll ao equipamento.
+
+
+### Refinamento: o leitor contínuo está necessariamente em um pipe Bulk IN
+
+A estrutura pública `WDF_USB_PIPE_INFORMATION` confirma a ordem dos campos:
+`Size`, `MaximumPacketSize`, `EndpointAddress`, `Interval`, `SettingIndex`, `PipeType`, `MaximumTransferSize`.
+Assim, no buffer local iniciado em `rbp+0x0F`, o DWORD lido em `rbp+0x1B` é efetivamente `PipeType`.
+
+O código compara esse campo e separa os tipos:
+- valor 2: pipe isochronous;
+- valor 3: pipe Bulk;
+- valor 4: pipe Interrupt.
+
+Essa numeração corresponde à enumeração KMDF pública, que reserva 0 para `Invalid`, seguida por Control, Isochronous, Bulk e Interrupt. O ramo Bulk usa `WdfUsbTargetPipeIsInEndpoint` para separar e armazenar os handles IN e OUT.
+
+A DDI `WdfUsbTargetPipeConfigContinuousReader` (índice 350; deslocamento `+0xAF0`) aceita apenas pipe Bulk ou Interrupt com endpoint IN. Como os descritores USB completos do AMPLIFi 75 não mostram endpoints Interrupt, o leitor contínuo configurado em `0x140010CE4` está associado a um pipe **Bulk IN** do dispositivo. A rotina de conclusão `0x140012320` encaminha os dados recebidos para o parser `0x140011120`.
+
+Da mesma forma, a chamada `WdfUsbTargetPipeFormatRequestForWrite` (índice 347; deslocamento `+0xAD8`) prepara uma escrita em pipe. O trecho observado está associado a uma rotina de tratamento/reenvio do driver; não se deve interpretá-lo como prova de que o aplicativo editor envia presets por esse caminho.
+
+A tabela oficial KMDF 1.27 confirma os índices:
+- 347 — `WdfUsbTargetPipeFormatRequestForWrite`
+- 350 — `WdfUsbTargetPipeConfigContinuousReader`
+- 253 — `WdfRequestSend`
+https://github.com/microsoft/Windows-Driver-Frameworks/blob/main/src/publicinc/wdf/kmdf/1.27/wdffuncenum.h
+
+**Conclusão refinada:** o driver ativo contém leitura contínua de um pipe Bulk IN e infraestrutura de escrita em pipe. Como o AMPLIFi 75 possui dois pares Bulk vendor-specific e nenhum endpoint Interrupt, isso confirma que o pacote de driver implementa tráfego de dados em pipes Bulk da família de interfaces proprietárias. O mapeamento exato entre interface 0/1 e a instância de reader/writer, assim como o protocolo e a finalidade (atualização, serviço ou Editor), continua pendente.

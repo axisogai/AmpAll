@@ -468,3 +468,37 @@ O script atualizado ainda não foi executado após essa correção. Se a abertur
 O PnP também confirmou o driver instalado `oem24.inf`, provedor Line 6, versão `2.0.0.0`, estado instalado/melhor classificação. Isso resolve a identificação do pacote ativo para o dispositivo, embora não altere a distinção entre versão do INF e versão de recurso do arquivo SYS.
 
 **Estado deste passo:** interface proprietária PnP identificada e habilitada; caminho anterior genérico corrigido no script; novo teste físico de consulta de versão pendente; nenhum comando de escrita, transferência Bulk ou atualização foi enviado.
+
+
+## Resultado físico confirmado: consulta USB de versão no AMPLIFi 75 (2026-11-25)
+
+O usuário executou com sucesso a versão corrigida de `tools/windows/Query-AmplifiUsbVersion.ps1` em uma nova sessão do Windows PowerShell. A saída integral foi:
+
+```text
+DevicePath=\\?\usb#vid_0e41&pid_5061#0_________#{db88d911-bde3-443a-9bff-d29f59653e89}\interposerdevice
+Version=2.60
+Raw=0x02600000
+Bytes=00 00 60 02
+```
+
+### O que ficou comprovado
+
+1. A interface proprietária Line 6 `InterposerDevice`, GUID `DB88D911-BDE3-443A-9BFF-D29F59653E89`, foi enumerada e aberta com sucesso pelo script.
+2. O caminho `DeviceIoControl` com `L6_IOCTL_MESSAGE (0x80002000)` e mensagem interna `IM_USB_CONTROL_PACKET (0x0207)` completou uma consulta real no AMPLIFi 75.
+3. O amplificador respondeu ao pedido vendor/device IN `bRequest=0x01`, com quatro bytes `00 00 60 02`, interpretados pelo verificador como versão ToneMatch **2.60** (valor bruto `0x02600000`).
+4. A falha anterior `ERROR_FILE_NOT_FOUND (2)` era exclusivamente a seleção da GUID genérica incorreta; não era rejeição do pedido pelo amplificador.
+
+### Limites da conclusão
+
+Este é o primeiro resultado positivo de comunicação USB proprietária ativa obtido diretamente no AMPLIFi 75. Confirma a consulta de versão pelo canal Interposer/EP0, mas **não** demonstra que as interfaces Bulk `0x81/0x01` ou `0x82/0x02` aceitem o protocolo Editor/Librarian, nem que seja possível ler, carregar, salvar ou editar presets por USB.
+
+O teste foi somente leitura: não houve transferência Bulk, pedido USB OUT, request `0x68`, operação UUE, atualização de firmware ou alteração de preset. A versão observada é 2.60; não se deve inferir que seja a versão mais recente disponível.
+
+### Próxima etapa técnica
+
+- Registrar este resultado como baseline USB confirmado do AMPLIFi 75.
+- Preservar a consulta de versão como diagnóstico somente leitura e tornar a inicialização C# do script idempotente para execuções repetidas na mesma sessão PowerShell (evitar erro de tipo já existente).
+- Continuar a investigação estática do cliente Windows/driver para descobrir se há uma API distinta de Editor/Librarian. Não testar comandos arbitrários nem enviar o handshake Bluetooth sobre Bulk USB.
+- Manter Bluetooth SPP como transporte primário de controle AmpAll até existir evidência positiva específica do 75 para operações de presets via USB.
+
+**Estado atualizado:** USB Interposer/consulta de versão 2.60: **confirmado fisicamente no AMPLIFi 75**. USB Editor/presets: **não comprovado**.

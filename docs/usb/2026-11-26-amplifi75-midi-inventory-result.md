@@ -23,9 +23,16 @@ No MIDI device was opened; no MIDI data was sent.
 
 ## Reconciliação com a análise estática do driver
 
-A análise estática de `l6Amplifi.sys` continua válida: o binário contém pinos MIDI capture/render, IOCTLs internos de ativação/desativação/render/retrieve, dispatcher específico e decodificação de USB-MIDI Event Packets no callback Bulk.
+A análise estática de `l6Amplifi.sys` continua válida: o binário contém nomes de pinos MIDI capture/render, IOCTLs internos de ativação/desativação/render/retrieve, um dispatcher específico e decodificação de USB-MIDI Event Packets no callback Bulk.
 
-O inventário físico negativo mostra, porém, que a presença dessas rotinas no driver não se traduz automaticamente em uma porta MIDI WinMM enumerada para este AMPLIFi 75. As rotinas podem ser infraestrutura genérica/reutilizada, depender de outro caminho de ativação/configuração, ou não estar habilitadas/expostas para este PID/firmware/instalação. Não há evidência suficiente para escolher entre essas explicações.
+A revisão complementar do INF e do filtro AVStream ajuda a explicar por que esse código interno não resultou em portas WinMM:
+
+- Na seção `[l6Amplifi.NTamd64.Interfaces]`, o INF registra interfaces Kernel Streaming para `KSCATEGORY_AUDIO`, `KSCATEGORY_CAPTURE` e `KSCATEGORY_RENDER`; não há `AddInterface` para MIDI.
+- A seção `[Avstream.AddReg]` registra `wave,midi,mixer,aux` e aponta os drivers WDMAudio correspondentes. Isso configura a integração genérica com o subsistema multimídia, mas, isoladamente, não cria uma porta MIDI nem prova que o dispositivo forneça um pin MIDI.
+- O binário `l6Amplifi_AvsFilter.sys` contém as identificações de criação de filter factory “Audio Capture” e “Audio Render”. A inspeção de strings não encontrou factory identificada como MIDI nesse filtro.
+- Os nomes `AVSM_MIDI_CAPTURE_PIN` e `AVSM_MIDI_RENDER_PIN` estão no driver principal `l6Amplifi.sys`, não no filtro AVStream. A presença desses nomes e handlers internos não basta para demonstrar que exista uma topologia KS MIDI publicada para o dispositivo.
+
+A leitura mais conservadora é que o pacote inclui infraestrutura MIDI interna ou reutilizada, mas a configuração INF/AVStream observada não demonstra que ela seja exposta como endpoint MIDI para o AMPLIFi 75. O inventário WinMM negativo confirma o resultado prático no computador testado. Não podemos concluir que todo caminho MIDI interno seja impossível; apenas que não há porta MIDI WinMM disponível nesta configuração.
 
 ## Decisão para o AmpAll
 
@@ -41,6 +48,7 @@ O inventário físico negativo mostra, porém, que a presença dessas rotinas no
 - MIDI WinMM IN do AMPLIFi 75: **não enumerado (0 dispositivos)**.
 - MIDI WinMM OUT do AMPLIFi 75: **não enumerado**; a única saída é o sintetizador Microsoft GS.
 - Infraestrutura MIDI interna no binário Line 6: **confirmada estaticamente**.
+- Exposição de topologia MIDI pelo INF/AVStream fornecido: **não demonstrada**; o INF registra somente interfaces KS de áudio.
 - Aceitação de comandos MIDI/SysEx pelo firmware AMPLIFi 75: **não comprovada**.
 - MIDI enviado ao amplificador nesta investigação: **nenhum**.
 - Controle de presets/efeitos via USB/MIDI: **não implementado e não comprovado**.

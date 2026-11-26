@@ -67,7 +67,18 @@ jobs:
         run: |
           msbuild "$env:PROJECT_PATH" /restore /m /p:Configuration=Release /p:Platform=AnyCPU /verbosity:minimal
 
+      - name: Include read-only probe in artifact
+        shell: pwsh
+        run: |
+          $releaseRoot = Join-Path $env:RUNNER_TEMP "AmpAll-Windows/AMPLIFiRemoteTest/bin/Release"
+          $toolsRoot = Join-Path $releaseRoot "AmpAll-Tools"
+          New-Item -ItemType Directory -Force -Path $toolsRoot | Out-Null
+          Copy-Item -LiteralPath "tools/windows/Probe-AmplifiEditorReadOnly.ps1" -Destination (Join-Path $toolsRoot "Probe-AmplifiEditorReadOnly.ps1") -Force
+          if (-not (Test-Path (Join-Path $toolsRoot "Probe-AmplifiEditorReadOnly.ps1"))) {
+            throw "Read-only probe was not copied into the release artifact."
+          }
+
       - uses: actions/upload-artifact@v4
         with:
           name: ampall-windows-net48-release
-          path: ${{ runner.temp }}/AmpAll-Windows/AMPLIFiRemoteTest/bin/Release/**
+          path: ${{ runner.temp }}/AmpAll-Windows/AMPLiFiRemoteTest/bin/Release/**

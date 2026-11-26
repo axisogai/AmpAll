@@ -469,7 +469,10 @@ function Run-Probe {
         $nameOffset = [int]$nameOffset64
         $nameBlob = [Text.Encoding]::ASCII.GetString($symbolTable, $nameOffset, $symbolTable.Length - $nameOffset)
         $names = $nameBlob.Split([char]0)
-        while ($names.Length -gt 0 -and $names[$names.Length - 1] -eq '') { $names = $names[0..($names.Length - 2)] }
+        if ($names.Length -gt 0 -and $names[$names.Length - 1] -eq '') {
+            if ($names.Length -eq 1) { $names = [string[]]@() }
+            else { $names = $names[0..($names.Length - 2)] }
+        }
         if ($names.Length -ne $symbolCount) { throw "Quantidade de nomes não confere: header=$symbolCount nomes=$($names.Length)" }
         $crc = Get-Crc32 $symbolTable
         $crcArgs = [BitConverter]::GetBytes([uint32]$crc)

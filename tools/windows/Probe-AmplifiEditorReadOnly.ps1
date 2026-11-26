@@ -697,6 +697,7 @@ if ($SelfTest) {
     if ($decodeBad.IsValid) { throw 'Decoder aceitou preset truncado.' }
 
     $badSvc=New-ServiceState 'Librarian' 0x03EF 0x2003
+    $badSvc.Skip=0
     $badHeader=New-Object byte[] 8; Set-U32 $badHeader 0 1; Set-U32 $badHeader 4 600001
     Process-RecordBytes $badSvc $badHeader
     if (-not $badSvc.Broken) { throw 'Parser não rejeitou tamanho de registro excessivo.' }

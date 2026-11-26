@@ -461,13 +461,14 @@ function Save-LivePreset($Response, [string[]]$SymbolNames) {
     $body=New-Object byte[] ($Response.Data.Length-4)
     [Array]::Copy($Response.Data,4,$body,0,$body.Length)
     if ($body.Length -lt 32 -or $body.Length -gt 4096) { throw "Tamanho do timbre fora do limite seguro (32..4096): $($body.Length)." }
-    $decoded=Get-PresetDecodeReport $body $SymbolNames
-    if (-not $decoded.IsValid) { throw "Timbre recebido ($($body.Length) bytes), mas estrutura não validada; não será apresentado como decodificado." }
+    # Preserve the exact bytes before attempting semantic decoding, even if a new
+    # firmware variant contains records this decoder does not yet understand.
     $folder=Split-Path -Parent $script:LogPath
     $stamp=Get-Date -Format 'yyyyMMdd_HHmmss'
     $rawPath=Join-Path $folder ("AmpAll_LivePreset_{0}.bin" -f $stamp)
     $reportPath=Join-Path $folder ("AmpAll_LivePreset_{0}_decoded.txt" -f $stamp)
     [IO.File]::WriteAllBytes($rawPath,$body)
+    $decoded=Get-PresetDecodeReport $body $SymbolNames
     $report=@(
         'AmpAll — leitura somente do timbre ativo'
         "Data: $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')"
@@ -482,6 +483,7 @@ function Save-LivePreset($Response, [string[]]$SymbolNames) {
         "Arquivo bruto: $rawPath"
     ) -join [Environment]::NewLine
     [IO.File]::WriteAllText($reportPath,$report,[Text.UTF8Encoding]::new($false))
+    if (-not $decoded.IsValid) { throw "Bytes brutos preservados em $rawPath; estrutura ainda não validada. Consulte $reportPath." }
     Write-Host "[LIVE PRESET] $($body.Length) bytes; $($decoded.RecordCount) registros; cauda=$($decoded.TailBytes)."
     Write-Host "[LIVE PRESET RAW] $rawPath"
     Write-Host "[LIVE PRESET REPORT] $reportPath"

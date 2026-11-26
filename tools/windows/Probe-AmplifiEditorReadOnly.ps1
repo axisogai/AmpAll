@@ -149,7 +149,7 @@ function Process-BspFrame([byte[]]$Frame) {
     $Service = $null
     if ($aux -eq 0x2002) { $Service = $script:Editor }
     elseif ($aux -eq 0x2003) { $Service = $script:Librarian }
-    if ($null -eq $Service) { return }
+    if ($null -eq $Service -or $src -ne $Service.Address) { return }
 
     if ($type -eq 2) {
         if ($Frame.Length -lt 20) { return }
@@ -415,7 +415,7 @@ function Run-Probe {
     try {
         $script:PortObj.Open()
         Write-Host "[OPEN] $Port aberto em 115200 8N1."
-        Write-Host "Somente consultas: versão, quantidade de presets e tamanho da tabela de símbolos."
+        Write-Host "Somente consultas: versões, quantidade de presets, tabela de símbolos e handshakes de serviço."
         Write-Host "Nenhum preset será baixado, carregado, gravado ou alterado."
         Send-Iap 'IAP x STOP' 500
         Send-Iap 'IAP x OK' 300
@@ -453,6 +453,7 @@ function Run-Probe {
         $tableRecord = Send-Command $script:Librarian 3 ([byte[]]@()) 60000
         if ($null -eq $tableRecord) { throw 'Download da tabela de símbolos expirou; nenhuma repetição será tentada.' }
         if ($tableRecord.Data.Length -eq ($expectedSize + 4)) {
+            if ([BitConverter]::ToInt32($tableRecord.Data, 0) -ne 0) { throw 'Resposta de download da tabela trouxe código de erro.' }
             $symbolTable = $tableRecord.Data[4..($tableRecord.Data.Length - 1)]
         } elseif ($tableRecord.Data.Length -eq $expectedSize) {
             $symbolTable = $tableRecord.Data

@@ -485,15 +485,27 @@ function Run-Probe {
         Write-Host "[SYMBOLS] Tabela validada: $($symbolTable.Length) bytes, $symbolCount símbolos; CRC32=0x$('{0:X8}' -f $crc)."
 
         $libHandshake = Send-Command $script:Librarian 4 $crcArgs 4000
-        if ($null -eq $libHandshake -or $libHandshake.Data.Length -lt 4 -or [BitConverter]::ToInt32($libHandshake.Data, 0) -ne 0) {
-            throw 'Librarian rejeitou o handshake da tabela de símbolos.'
+        if ($null -eq $libHandshake) {
+            Write-Host '[HANDSHAKE] Librarian: timeout sem resposta.'
+            throw 'Librarian não respondeu ao handshake da tabela de símbolos.'
+        }
+        $libResult = if ($libHandshake.Data.Length -ge 4) { [BitConverter]::ToInt32($libHandshake.Data, 0) } else { $null }
+        Write-Host "[HANDSHAKE RX] Librarian dataLen=$($libHandshake.Data.Length) data=$(Get-Hex $libHandshake.Data) result=$libResult"
+        if ($libHandshake.Data.Length -lt 4 -or $libResult -ne 0) {
+            throw "Librarian retornou resultado de handshake diferente de zero/inválido: result=$libResult data=$(Get-Hex $libHandshake.Data)"
         }
         Write-Host '[HANDSHAKE] Librarian aceitou a tabela de símbolos.'
 
         Show-Query $script:Editor 1 'Editor GET_VERSION' | Out-Null
         $editorHandshake = Send-Command $script:Editor 4 $crcArgs 4000
-        if ($null -eq $editorHandshake -or $editorHandshake.Data.Length -lt 4 -or [BitConverter]::ToInt32($editorHandshake.Data, 0) -ne 0) {
-            throw 'Editor não confirmou o handshake da tabela de símbolos.'
+        if ($null -eq $editorHandshake) {
+            Write-Host '[HANDSHAKE] Editor: timeout sem resposta.'
+            throw 'Editor não respondeu ao handshake da tabela de símbolos.'
+        }
+        $editorResult = if ($editorHandshake.Data.Length -ge 4) { [BitConverter]::ToInt32($editorHandshake.Data, 0) } else { $null }
+        Write-Host "[HANDSHAKE RX] Editor dataLen=$($editorHandshake.Data.Length) data=$(Get-Hex $editorHandshake.Data) result=$editorResult"
+        if ($editorHandshake.Data.Length -lt 4 -or $editorResult -ne 0) {
+            throw "Editor retornou resultado de handshake diferente de zero/inválido: result=$editorResult data=$(Get-Hex $editorHandshake.Data)"
         }
         Write-Host '[HANDSHAKE] Editor aceitou a tabela de símbolos.'
         Show-Query $script:Editor 0x0F 'Editor GET_DIRTY_STATE' | Out-Null

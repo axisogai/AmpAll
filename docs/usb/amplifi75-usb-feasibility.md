@@ -536,3 +536,26 @@ O verificador executado com sucesso no AMPLIFi 75 envia `IM_USB_CONTROL_PACKET (
 ### Próxima etapa estática
 
 Rastrear as entradas de método `+0x168` e `+0x170` até suas implementações concretas, identificar a classe/objeto que as fornece e verificar se RAWUSB encaminha operações para pipes Bulk ou para outro transporte. Não executar `0x0206` experimentalmente, não enviar o handshake Bluetooth por USB e não iniciar qualquer operação UUE/firmware.
+
+
+### Identificação do handler de USB control packet e validação do SETUP
+
+A análise foi aprofundada até o handler selecionado pela entrada `+0x170`:
+
+1. Nas tabelas de função do driver, a entrada `+0x170` aponta para o thunk `0x140004AA0`.
+2. Esse thunk transfere a execução para `0x1400252E0`.
+3. A rotina `0x1400252E0` obtém um cabeçalho de 12 bytes da mensagem Interposer e trata os bytes seguintes como um pacote USB SETUP.
+4. O código lê o campo `wLength` no deslocamento 6 do SETUP, valida o tamanho do buffer e distingue a direção do pedido pelo bit 7 de `bmRequestType`.
+5. No caminho IN, copia o SETUP para a estrutura de saída e chama um método do objeto de transporte USB no deslocamento `+0x2A0`; em seguida, propaga o status e o tamanho dos dados recebidos para a resposta.
+
+O SETUP usado no teste físico do AmpAll foi `C0 01 00 00 00 00 04 00`: `bmRequestType=0xC0` (vendor/device, IN), `bRequest=0x01`, `wValue=0`, `wIndex=0`, `wLength=4`. Ele corresponde ao caminho IN observado no handler, e a resposta física de quatro bytes confirma o funcionamento ponta a ponta desse percurso no AMPLIFi 75.
+
+**O que foi mapeado:** o ID `0x0207` chega a um handler que interpreta e valida um USB SETUP packet e o encaminha a uma operação de transporte USB de nível inferior. Isso é evidência de implementação efetiva do canal EP0/USB control packet, não apenas de uma tabela de nomes.
+
+**O que ainda não foi mapeado:** o método inferior no deslocamento `+0x2A0` permanece indireto nesta análise. Não temos identificação conclusiva do pipe/interface usado pelo handler RAWUSB `0x0206`, nem prova de que ele transporte comandos de Editor/Librarian. O offset `+0x2A0` não deve ser rotulado como endpoint específico ou função USB conhecida sem seguir o objeto concreto.
+
+### Idempotência do verificador PowerShell
+
+O verificador foi ajustado para reutilizar o tipo C# `AmpAllUsbVersionProbe` quando ele já existe na sessão PowerShell, evitando a exceção `TYPE_ALREADY_EXISTS` ao executar o script mais de uma vez na mesma janela. O ajuste não altera a enumeração, o IOCTL, o SETUP packet nem a operação somente leitura.
+
+Commit do ajuste: `45b61bb038e8242a60cf5418f4d4713ca0faec6c`.

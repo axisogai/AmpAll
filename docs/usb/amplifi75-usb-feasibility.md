@@ -443,3 +443,28 @@ Set-ExecutionPolicy -Scope Process Bypass
 O caminho deve ser substituído pelo local em que o arquivo foi baixado do branch `integration/import-source-baselines`. O resultado esperado é o caminho do dispositivo, a versão reportada e os quatro bytes brutos. O valor exato ainda não é conhecido para o AMPLIFi 75; o TT de referência retornou `00 00 61 02` (2.61), mas não presumimos que o 75 tenha a mesma versão.
 
 Este será apenas um teste de consulta de versão. Não prova controle de presets por USB, mas confirma se a camada EP0/Interposer do driver pode ser usada pelo AmpAll no AMPLIFi 75. Nenhum teste foi executado ainda.
+
+
+## Correção baseada na enumeração de interfaces PnP do AMPLIFi 75 (2026-11-25)
+
+A saída completa de `pnputil /enum-interfaces` fornecida pelo usuário identificou a interface proprietária que faltava no teste anterior:
+
+- Caminho: `\\\\?\\USB#VID_0E41&PID_5061#0_________#{db88d911-bde3-443a-9bff-d29f59653e89}\\InterposerDevice`
+- GUID da classe: `{db88d911-bde3-443a-9bff-d29f59653e89}`
+- Cadeia de referência: `InterposerDevice`
+- Instância: `USB\\VID_0E41&PID_5061\\0_________`
+- Estado: **Habilitado**
+
+A mesma enumeração também mostrou a interface genérica USB (GUID `A5DCBF10-6530-11D2-901F-00C04FB951ED`), interfaces Kernel Streaming/áudio e interfaces Bluetooth. O inventário confirma que o caminho de interface proprietário do driver Line 6 está publicado pelo PnP; não é necessário inferir seu GUID a partir do INF.
+
+O teste anterior falhou com Win32 `ERROR_FILE_NOT_FOUND (2)` ao tentar abrir o caminho obtido pela GUID USB genérica. Isso não foi uma falha do IOCTL nem uma rejeição do pedido USB: o handle nunca foi aberto e nenhum pedido chegou ao amplificador.
+
+### Correção do verificador
+
+`tools/windows/Query-AmplifiUsbVersion.ps1` foi atualizado para enumerar a GUID proprietária `DB88D911-BDE3-443A-9BFF-D29F59653E89`, em vez da GUID genérica USB. O filtro permanece restrito ao VID/PID `0E41:5061`; a operação continua limitada a uma única consulta EP0 vendor/device IN `bRequest=0x01`, quatro bytes, através de `L6_IOCTL_MESSAGE`.
+
+O script atualizado ainda não foi executado após essa correção. Se a abertura do handle funcionar, o próximo resultado distinguirá uma falha de abertura de uma falha no IOCTL ou na resposta. Não se deve interpretar a existência da interface Interposer como prova de controle de presets: ela apenas confirma a interface proprietária do driver.
+
+O PnP também confirmou o driver instalado `oem24.inf`, provedor Line 6, versão `2.0.0.0`, estado instalado/melhor classificação. Isso resolve a identificação do pacote ativo para o dispositivo, embora não altere a distinção entre versão do INF e versão de recurso do arquivo SYS.
+
+**Estado deste passo:** interface proprietária PnP identificada e habilitada; caminho anterior genérico corrigido no script; novo teste físico de consulta de versão pendente; nenhum comando de escrita, transferência Bulk ou atualização foi enviado.

@@ -348,10 +348,12 @@ function Send-ServiceBytes($Service, [byte[]]$Data) {
     }
 }
 
-function Send-Command($Service, [int]$CommandId, [int]$TimeoutMs) {
-    $cmd = New-Object byte[] 8
+function Send-Command($Service, [int]$CommandId, [byte[]]$Args, [int]$TimeoutMs) {
+    if ($null -eq $Args) { $Args = [byte[]]@() }
+    $cmd = New-Object byte[] (8 + $Args.Length)
     Set-U32 $cmd 0 ([uint32]$CommandId)
-    Set-U32 $cmd 4 0
+    Set-U32 $cmd 4 ([uint32]$Args.Length)
+    if ($Args.Length -gt 0) { [Array]::Copy($Args, 0, $cmd, 8, $Args.Length) }
     Send-ServiceBytes $Service $cmd
     $deadline = $script:Clock.ElapsedMilliseconds + $TimeoutMs
     while ($script:Clock.ElapsedMilliseconds -lt $deadline) {
@@ -367,11 +369,11 @@ function Send-Command($Service, [int]$CommandId, [int]$TimeoutMs) {
     return $null
 }
 
-function Show-Query($Service, [int]$CommandId, [string]$Label) {
-    $r = Send-Command $Service $CommandId 4000
+function Show-Query($Service, [int]$CommandId, [string]$Label, [int]$TimeoutMs = 4000) {
+    $r = Send-Command $Service $CommandId ([byte[]]@()) $TimeoutMs
     if ($null -eq $r) {
         Write-Host "[QUERY TIMEOUT] $Label; sem repetição."
-        return
+        return $null
     }
     Write-Host "[QUERY] $Label dataLen=$($r.Data.Length) data=$(Get-Hex $r.Data)"
     if ($r.Data.Length -ge 4) {
@@ -379,6 +381,19 @@ function Show-Query($Service, [int]$CommandId, [string]$Label) {
         $tail = if ($r.Data.Length -gt 4) { Get-Hex ($r.Data[4..($r.Data.Length - 1)]) } else { '' }
         Write-Host "[QUERY] $Label primeiroI32=$first (0x$('{0:X8}' -f [uint32]$first)) restante=$tail"
     }
+    return $r
+}
+
+function Get-Crc32([byte[]]$Data) {
+    [uint32]$crc = 0xFFFFFFFF
+    foreach ($b in $Data) {
+        $crc = $crc -bxor [uint32]$b
+        for ($i = 0; $i -lt 8; $i++) {
+            if (($crc -band 1) -ne 0) { $crc = (($crc -shr 1) -bxor 0xEDB88320) }
+            else { $crc = $crc -shr 1 }
+        }
+    }
+    return [uint32]($crc -bxor 0xFFFFFFFF)
 }
 
 function Run-Probe {
@@ -423,17 +438,47 @@ function Run-Probe {
         $deadline = $script:Clock.ElapsedMilliseconds + 3000
         while ($script:Clock.ElapsedMilliseconds -lt $deadline -and $script:Librarian.Skip -gt 0) { Pump 20 }
         if ($script:Librarian.Skip -gt 0) {
-            Write-Host '[SKIP] Hello Librarian não confirmado; consultas desse serviço omitidas.'
-        } else {
-            Write-Host '[LIBRARIAN HELLO] recebido.'
-            Show-Query $script:Librarian 1 'Librarian GET_VERSION'
-            Show-Query $script:Librarian 5 'Librarian GET_NUM_PRESETS'
-            Show-Query $script:Librarian 2 'Librarian GET_SYMBOL_TABLE_SIZE'
+            throw 'Hello Librarian não confirmado; abortando antes de comandos de serviço.'
         }
 
-        Show-Query $script:Editor 1 'Editor GET_VERSION'
-        Write-Host '[LIMIT] Sem handshake de símbolos, sem leitura de preset e sem comandos de escrita.'
-        Write-Host '[LIMIT] Se Editor GET_VERSION não responder, pode ser necessário o handshake de símbolo do app original; nenhum retry será tentado.'
+        Write-Host '[LIBRARIAN HELLO] recebido.'
+        Show-Query $script:Librarian 1 'Librarian GET_VERSION' | Out-Null
+        Show-Query $script:Librarian 5 'Librarian GET_NUM_PRESETS' | Out-Null
+
+        $sizeRecord = Show-Query $script:Librarian 2 'Librarian GET_SYMBOL_TABLE_SIZE'
+        if ($null -eq $sizeRecord -or $sizeRecord.Data.Length -lt 4) { throw 'Tamanho da tabela de símbolos não recebido.' }
+        $expectedSize = [BitConverter]::ToUInt32($sizeRecord.Data, 0)
+        if ($expectedSize -lt 64 -or $expectedSize -gt 500000) { throw "Tamanho de tabela fora do limite: $expectedSize" }
+        Write-Host "[SYMBOLS] Baixando tabela de símbolos ($expectedSize bytes), somente leitura."
+        $tableRecord = Send-Command $script:Librarian 3 ([byte[]]@()) 60000
+        if ($null -eq $tableRecord) { throw 'Download da tabela de símbolos expirou; nenhuma repetição será tentada.' }
+        if ($tableRecord.Data.Length -eq ($expectedSize + 4)) {
+            $symbolTable = $tableRecord.Data[4..($tableRecord.Data.Length - 1)]
+        } elseif ($tableRecord.Data.Length -eq $expectedSize) {
+            $symbolTable = $tableRecord.Data
+        } else {
+            throw "Tamanho retornado da tabela não confere: esperado=$expectedSize recebido=$($tableRecord.Data.Length)"
+        }
+        $crc = Get-Crc32 $symbolTable
+        $crcArgs = [BitConverter]::GetBytes([uint32]$crc)
+        Write-Host "[SYMBOLS] Tabela recebida: $($symbolTable.Length) bytes; CRC32=0x$('{0:X8}' -f $crc)."
+
+        $libHandshake = Send-Command $script:Librarian 4 $crcArgs 4000
+        if ($null -eq $libHandshake -or $libHandshake.Data.Length -lt 4 -or [BitConverter]::ToInt32($libHandshake.Data, 0) -ne 0) {
+            throw 'Librarian rejeitou o handshake da tabela de símbolos.'
+        }
+        Write-Host '[HANDSHAKE] Librarian aceitou a tabela de símbolos.'
+
+        Show-Query $script:Editor 1 'Editor GET_VERSION' | Out-Null
+        $editorHandshake = Send-Command $script:Editor 4 $crcArgs 4000
+        if ($null -eq $editorHandshake -or $editorHandshake.Data.Length -lt 4 -or [BitConverter]::ToInt32($editorHandshake.Data, 0) -ne 0) {
+            throw 'Editor não confirmou o handshake da tabela de símbolos.'
+        }
+        Write-Host '[HANDSHAKE] Editor aceitou a tabela de símbolos.'
+        Show-Query $script:Editor 0x0F 'Editor GET_DIRTY_STATE' | Out-Null
+        Show-Query $script:Editor 0x10 'Editor GET_FBV_STATUS' | Out-Null
+
+        Write-Host '[LIMIT] Sessão de serviços e handshakes concluídos. Nenhum preset foi lido/carregado/gravado; nenhum parâmetro foi alterado.'
     }
     finally {
         try {

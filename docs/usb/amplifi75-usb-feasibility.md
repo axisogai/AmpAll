@@ -643,3 +643,21 @@ https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdfusb/nf-wdfusb-
 A correspondência do índice 333 foi verificada na tabela pública WDF 1.27; o driver é um binário KMDF e usa a tabela de funções WDF. A versão exata do runtime KMDF vinculado pelo driver não foi determinada nesta etapa, portanto a identificação é baseada no índice estável publicado, não em uma inferência sobre a versão do Windows instalada.
 
 Esse mapeamento confirma a arquitetura EP0/Interposer, mas não altera a conclusão sobre Bulk: ainda não há evidência de que o Editor/Librarian use as interfaces Bulk nem que a mensagem `0x0206` forneça controle de presets.
+
+
+### Identificação das chamadas WDF de buffer do IOCTL
+
+A mesma correlação de índices identifica as duas chamadas de buffer no handler `0x1400252E0`:
+
+| Deslocamento na tabela WDF | Índice (offset / 8) | DDI KMDF |
+|---:|---:|---|
+| `+0x868` | 269 | `WdfRequestRetrieveInputBuffer` |
+| `+0x870` | 270 | `WdfRequestRetrieveOutputBuffer` |
+| `+0xA68` | 333 | `WdfUsbTargetDeviceSendControlTransferSynchronously` |
+
+Os índices 269, 270 e 333 correspondem às entradas publicadas em `wdffuncenum.h` para KMDF 1.27:
+https://github.com/microsoft/Windows-Driver-Frameworks/blob/main/src/publicinc/wdf/kmdf/1.27/wdffuncenum.h
+
+Isso fecha a interpretação dos buffers: o handler recupera os buffers de entrada/saída do pedido WDF, interpreta o SETUP packet recebido e encaminha a operação por uma DDI específica de transferência control síncrona. A evidência é muito mais específica que uma simples chamada indireta genérica.
+
+**Importante:** a rotina analisada é uma transferência de controle USB (EP0). As DDIs de leitura/escrita de pipe Bulk são outras funções WDF, com índices diferentes; não foram identificadas nesta cadeia. Isso não fornece base para enviar comandos de Editor ou dados de preset às interfaces Bulk.

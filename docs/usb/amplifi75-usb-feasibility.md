@@ -736,3 +736,83 @@ A tabela oficial KMDF 1.27 confirma os índices:
 https://github.com/microsoft/Windows-Driver-Frameworks/blob/main/src/publicinc/wdf/kmdf/1.27/wdffuncenum.h
 
 **Conclusão refinada:** o driver ativo contém leitura contínua de um pipe Bulk IN e infraestrutura de escrita em pipe. Como o AMPLIFi 75 possui dois pares Bulk vendor-specific e nenhum endpoint Interrupt, isso confirma que o pacote de driver implementa tráfego de dados em pipes Bulk da família de interfaces proprietárias. O mapeamento exato entre interface 0/1 e a instância de reader/writer, assim como o protocolo e a finalidade (atualização, serviço ou Editor), continua pendente.
+
+
+## Nova evidência: caminho MIDI interno no driver USB (2026-11-25)
+
+A análise do callback de leitura Bulk revelou que o driver contém decodificação explícita de pacotes USB-MIDI Event Packet (MIDI 1.0), além das rotinas de áudio e firmware.
+
+### Evidência no driver e no INF
+
+No binário `l6Amplifi.sys` foram encontrados:
+- `AVSM_MIDI_CAPTURE_PIN` e `AVSM_MIDI_RENDER_PIN`;
+- `L6_INTERNAL_IOCTL_MIDI_ACTIVATE`;
+- `L6_INTERNAL_IOCTL_MIDI_DEACTIVATE`;
+- `L6_INTERNAL_IOCTL_MIDI_RENDER_STREAMPOINTER`;
+- `L6_INTERNAL_IOCTL_MIDI_RETRIEVE`.
+
+O INF instala os filtros associados `wdmaud,swmidi,redbook`, registra a subclasse `midi` e associa `Drivers\midi\wdmaud.drv` ao dispositivo. Isso demonstra que o pacote de driver foi preparado para expor funções MIDI ao subsistema multimídia do Windows, não apenas áudio wave.
+
+### Evidência de decodificação USB-MIDI
+
+O callback de leitura Bulk `0x140011120` usa a função `0x1400031DC`, que mapeia o nibble CIN (Code Index Number) de um USB-MIDI Event Packet para descrições textuais. A tabela de strings do próprio binário contém os nomes padrão:
+
+| CIN | Descrição no driver |
+|---:|---|
+| `0x0` | unknown |
+| `0x1` | Miscellaneous function codes (future) |
+| `0x2` | Cable events (future) |
+| `0x3` | 2 byte System Common message |
+| `0x4` | 3 byte System Common message |
+| `0x5` | SysEx start/continue |
+| `0x6` | 1 byte System Common message / SysEx end |
+| `0x7` | SysEx ends with following 2 bytes |
+| `0x8` | SysEx ends with following 3 bytes |
+| `0x9` | Note off |
+| `0xA` | Note on |
+| `0xB` | Poly keypress |
+| `0xC` | Control change |
+| `0xD` | Program change |
+| `0xE` | Channel pressure |
+| `0xF` | PitchBend change / Single Byte |
+
+A tabela foi extraída das strings e da função de lookup do driver; a rotina de recepção usa o nibble inferior do primeiro byte de cada pacote para selecionar essa descrição. Isso é evidência direta de que o driver entende o formato USB-MIDI Event Packet nos dados recebidos pelo pipe Bulk.
+
+### Interpretação e limite
+
+A combinação de:
+- MIDI capture/render pins e IOCTLs internos;
+- registro `wdmaud.drv` na subclasse MIDI;
+- decodificação de CIN e SysEx no callback de leitura Bulk;
+- existência de pipes Bulk IN/OUT nas interfaces vendor-specific;
+
+indica um caminho MIDI implementado pelo driver Line 6. Como os descritores do dispositivo não apresentam uma interface USB Audio/MIDI class separada, a interpretação mais provável é que o driver faça a adaptação entre o tráfego Bulk proprietário e os pinos MIDI do Windows.
+
+**Isso ainda não comprova que o AMPLIFi 75 exponha portas MIDI funcionais no Windows nem que aceite comandos MIDI de controle de presets.** O guia oficial do AMPLIFi documenta USB para áudio estéreo e atualização de firmware, sem documentar controle MIDI. Há também respostas antigas da comunidade Line 6 afirmando que o FX100/AMPLIFi não oferecia MIDI; elas são evidência histórica secundária e precisam ser confrontadas com o driver efetivamente instalado:
+- https://line6.com/data/6/0a020a4121ff6127046427de5/application/pdf/AMPLIFi%20Pilot%27s%20Guide%20-%20English%20.pdf
+- https://line6.com/support/topic/11820-amplifi-fx100-and-usb-midi-to-pc/
+- https://line6.com/support/topic/39225-midi-support/
+
+### Ferramenta de verificação não destrutiva preparada
+
+Foi criado `tools/windows/Inspect-AmplifiMidi.ps1`. Ele consulta somente as APIs de inventário WinMM:
+- `midiInGetNumDevs` / `midiInGetDevCapsW`;
+- `midiOutGetNumDevs` / `midiOutGetDevCapsW`.
+
+O script lista os nomes e capacidades dos dispositivos MIDI de entrada/saída do Windows. Não abre portas, não envia notas, CC, SysEx ou comandos de preset e não altera o amplificador.
+
+Execução no Windows PowerShell 5.1:
+
+```powershell
+Set-ExecutionPolicy -Scope Process Bypass -Force
+& "D:\downloads\Inspect-AmplifiMidi.ps1"
+```
+
+O arquivo deve ser baixado do branch `integration/import-source-baselines`:
+https://github.com/axisogai/AmpAll/blob/integration/import-source-baselines/tools/windows/Inspect-AmplifiMidi.ps1
+
+### Próxima etapa
+
+1. Confirmar se o Windows enumera portas MIDI Line 6/AMPLIFi.
+2. Se houver portas, rastrear estaticamente a relação entre `MIDI_RENDER_STREAMPOINTER`, a criação de USB-MIDI Event Packets e o pipe Bulk OUT.
+3. Só depois pesquisar mensagens SysEx documentadas ou capturadas de uma operação legítima. Nenhuma mensagem MIDI será enviada pelo AmpAll nesta etapa.

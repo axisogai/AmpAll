@@ -620,3 +620,26 @@ O pedido EP0 `bRequest=0x01` foi tratado na referência técnica independente do
 A compatibilidade oficial do Line 6 Updater 1.28 inclui AMPLIFi 75, mas o fato de o Updater suportar firmware do equipamento não transforma a consulta ToneMatch em uma leitura completa de versão de todos os componentes. Fontes:
 - https://line6.com/software/index.html?locale=en_UK&name=Line+6+Updater&os=All&submit_form=set
 - https://line6.com/support/topic/14129-update-workarounds-long-story/
+
+
+### Identificação exata da chamada WDF usada pelo handler EP0
+
+A chamada indireta observada em `0x140024100` foi correlacionada com a tabela pública de índices de funções KMDF. O driver carrega a entrada no deslocamento `+0xA68` da tabela WDF:
+
+`0xA68 / 8 = 333`
+
+No cabeçalho público `wdffuncenum.h` do Windows Driver Frameworks, índice 333 corresponde a:
+
+`WdfUsbTargetDeviceSendControlTransferSynchronouslyTableIndex = 333`.
+
+Fonte Microsoft (código público do WDF 1.27):
+https://github.com/microsoft/Windows-Driver-Frameworks/blob/main/src/publicinc/wdf/kmdf/1.27/wdffuncenum.h
+
+A documentação oficial descreve essa função como a API KMDF que constrói uma solicitação USB control transfer e a envia sincronamente ao dispositivo, recebendo o SETUP packet, o descritor de memória e o número de bytes transferidos:
+https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdfusb/nf-wdfusb-wdfusbtargetdevicesendcontroltransfersynchronously
+
+**Conclusão técnica refinada:** o caminho `0x0207` termina comprovadamente na DDI `WdfUsbTargetDeviceSendControlTransferSynchronously`, isto é, em uma transferência USB control real do driver KMDF. Não é apenas uma função genérica ou uma interpretação baseada em strings.
+
+A correspondência do índice 333 foi verificada na tabela pública WDF 1.27; o driver é um binário KMDF e usa a tabela de funções WDF. A versão exata do runtime KMDF vinculado pelo driver não foi determinada nesta etapa, portanto a identificação é baseada no índice estável publicado, não em uma inferência sobre a versão do Windows instalada.
+
+Esse mapeamento confirma a arquitetura EP0/Interposer, mas não altera a conclusão sobre Bulk: ainda não há evidência de que o Editor/Librarian use as interfaces Bulk nem que a mensagem `0x0206` forneça controle de presets.

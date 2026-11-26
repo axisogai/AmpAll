@@ -669,6 +669,7 @@ if ($SelfTest) {
     if ($liveVector -ne '0B00000004000000FFFFFFFF') { throw "GET_PRESET_FILE(-1) vector falhou: $liveVector" }
 
     $parserSvc=New-ServiceState 'Librarian' 0x03EF 0x2003
+    $parserSvc.Skip=0 # Hello is already consumed in this isolated parser test.
     $recordBytes=New-Object byte[] 12
     Set-U32 $recordBytes 0 1; Set-U32 $recordBytes 4 4; Set-U32 $recordBytes 8 0
     Process-RecordBytes $parserSvc ([byte[]]$recordBytes[0..5])
@@ -677,6 +678,24 @@ if ($SelfTest) {
     if ($parserSvc.Responses.Count -ne 1) { throw 'Parser não remontou resposta fragmentada.' }
     $parsed=$parserSvc.Responses.Dequeue()
     if ($parsed.Type -ne 1 -or $parsed.Data.Length -ne 4 -or [BitConverter]::ToInt32($parsed.Data,0) -ne 0) { throw 'Resposta fragmentada incorreta.' }
+    # Decode a minimal synthetic preset envelope and reject a truncated record.
+    $synthetic=New-Object 'System.Collections.Generic.List[byte]'
+    $part=New-Object byte[] 10
+    Set-U32 $part 0 0x80000000; [BitConverter]::GetBytes([uint16]2).CopyTo($part,4); Set-U32 $part 6 1
+    $synthetic.AddRange($part)
+    $magic=New-Object byte[] 14
+    Set-U32 $magic 0 0x80000001; [BitConverter]::GetBytes([uint16]4).CopyTo($magic,4); Set-U32 $magic 6 4
+    [Text.Encoding]::ASCII.GetBytes('PSRP').CopyTo($magic,10)
+    $synthetic.AddRange($magic)
+    $end=New-Object byte[] 6
+    Set-U32 $end 0 0x80000002; [BitConverter]::GetBytes([uint16]0).CopyTo($end,4)
+    $synthetic.AddRange($end)
+    $decodeTest=Get-PresetDecodeReport ($synthetic.ToArray()) ([string[]]@())
+    if (-not $decodeTest.IsValid -or $decodeTest.RecordCount -ne 3) { throw 'Preset decode self-test falhou.' }
+    $truncated=[byte[]](0,0,0,128,2,0,1,0)
+    $decodeBad=Get-PresetDecodeReport $truncated ([string[]]@())
+    if ($decodeBad.IsValid) { throw 'Decoder aceitou preset truncado.' }
+
     $badSvc=New-ServiceState 'Librarian' 0x03EF 0x2003
     $badHeader=New-Object byte[] 8; Set-U32 $badHeader 0 1; Set-U32 $badHeader 4 600001
     Process-RecordBytes $badSvc $badHeader

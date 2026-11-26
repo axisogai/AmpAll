@@ -548,6 +548,19 @@ if ($SelfTest) {
     if ((Get-Hex $cmd) -ne '0100000000000000') { throw 'GET_VERSION vector falhou' }
     $wrapped = Get-Hex (Build-Rsmc 106 67 75 (Build-ConnectSegment (New-ServiceState 'Editor' 0x03ED 0x2002)))
     if ($wrapped -ne '5555006A434B140057E327860C0000280220ED030000E4000001002100100000') { throw "RSMC wrapper vector falhou: $wrapped" }
+
+    # Exercise the exact inbound CONNECT decoding/state transition seen in the
+    # physical capture. This catches a parser that logs CONNECT but fails to
+    # retain the connected state used by the next phase.
+    $script:Editor = New-ServiceState 'Editor' 0x03ED 0x2002
+    $script:Librarian = New-ServiceState 'Librarian' 0x03EF 0x2003
+    $rxEditor = [byte[]](0x0C,0x00,0x00,0x28,0xED,0x03,0x02,0x20,0x00,0x00,0xE4,0x00,0x01,0x00,0x01,0x00,0x02,0x00,0x00,0x00)
+    $rxLibrarian = [byte[]](0x0C,0x00,0x00,0x28,0xEF,0x03,0x03,0x20,0x00,0x00,0xE4,0x00,0x01,0x00,0x01,0x00,0x02,0x00,0x00,0x00)
+    Process-BspFrame $rxEditor
+    Process-BspFrame $rxLibrarian
+    if (-not $script:Editor.Connected -or -not $script:Librarian.Connected) {
+        throw "Inbound CONNECT state self-test falhou: Editor=$($script:Editor.Connected), Librarian=$($script:Librarian.Connected)"
+    }
     Write-Host 'SELF-TEST OK: CRC16, CONNECT Editor/Librarian, Librarian hello, GET_VERSION e RSMC wrapper.'
     Write-Host 'Nenhuma porta COM foi aberta e nenhum byte foi enviado.'
     return

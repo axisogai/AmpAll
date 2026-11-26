@@ -502,3 +502,37 @@ O teste foi somente leitura: não houve transferência Bulk, pedido USB OUT, req
 - Manter Bluetooth SPP como transporte primário de controle AmpAll até existir evidência positiva específica do 75 para operações de presets via USB.
 
 **Estado atualizado:** USB Interposer/consulta de versão 2.60: **confirmado fisicamente no AMPLIFi 75**. USB Editor/presets: **não comprovado**.
+
+
+## Refinamento da análise estática: despacho separado de RAWUSB e USB control packet (2026-11-25)
+
+Foi feita nova desassemblagem do arquivo `l6Amplifi.sys` do pacote fornecido pelo usuário (PE x64, imagem-base `0x140000000`). Esta etapa foi estática: nenhum driver foi carregado ou executado.
+
+### Dois caminhos de mensagem distintos
+
+Na rotina de despacho de mensagens em `0x140023940`, o código lê o ID interno da mensagem e seleciona um método do objeto de dispositivo por chamada indireta. O trecho relevante é:
+
+- ID `0x0206`: carrega o método no deslocamento `+0x168` do objeto/vtable.
+- ID `0x0207`: carrega o método no deslocamento `+0x170` do objeto/vtable.
+- Ambos convergem para a mesma sequência de chamada indireta, mas usam entradas diferentes.
+
+O trecho de despacho para `0x0207` é observado em `0x140023AA2`–`0x140023ABB`; para `0x0206`, em `0x140023A9A`–`0x140023ACA`. A chamada comum ocorre em `0x140023B56`.
+
+Também foi localizada uma rotina de registro em `0x140004AB0` que registra explicitamente o ID `0x0207` e outros IDs de serviço por chamadas repetidas a `0x14002D0F0`. Isso reforça que `0x0207` faz parte do conjunto de mensagens reconhecidas pelo driver, e não é apenas uma string de diagnóstico.
+
+### Relação com a consulta física já realizada
+
+O verificador executado com sucesso no AMPLIFi 75 envia `IM_USB_CONTROL_PACKET (0x0207)` dentro de `L6_IOCTL_MESSAGE (0x80002000)`. A resposta física `00 00 60 02` (versão 2.60) comprova que esse caminho de mensagem, a interface Interposer e a operação de controle USB usada pelo verificador funcionaram no dispositivo.
+
+### O que ainda não é possível concluir
+
+- O deslocamento `+0x170` identifica a entrada de método selecionada para `0x0207`, mas não identifica sozinho o código final que realiza a transferência USB.
+- O deslocamento `+0x168` identifica uma entrada diferente para `0x0206` (RAWUSB), mas ainda não revela seu protocolo, endpoints, formato de buffers ou semântica.
+- A presença de uma operação RAWUSB não demonstra que ela seja um canal de Editor/Librarian, nem que aceite comandos de preset.
+- Não foi localizado, nesta etapa, um consumidor user-mode do driver que use RAWUSB para edição de presets.
+
+**Correção de precisão em relação à análise anterior:** a afirmação anterior de que o ramo `0x0207` não aparecia no dispatcher de mensagens em `0x140020CDD` continua válida para aquele dispatcher específico. A nova rotina `0x140023940` é outro nível de despacho e contém explicitamente o ramo `0x0207`. Portanto, não há contradição: são dispatchers/camadas diferentes.
+
+### Próxima etapa estática
+
+Rastrear as entradas de método `+0x168` e `+0x170` até suas implementações concretas, identificar a classe/objeto que as fornece e verificar se RAWUSB encaminha operações para pipes Bulk ou para outro transporte. Não executar `0x0206` experimentalmente, não enviar o handshake Bluetooth por USB e não iniciar qualquer operação UUE/firmware.

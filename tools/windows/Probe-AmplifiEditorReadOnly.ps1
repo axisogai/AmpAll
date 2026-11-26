@@ -512,7 +512,8 @@ function Run-Probe {
 
 if ($SelfTest) {
     if ((Get-Crc16 ([Text.Encoding]::ASCII.GetBytes('123456789'))) -ne 0x29B1) { throw 'CRC16 self-test falhou' }
-    if ((Get-Crc32 ([Text.Encoding]::ASCII.GetBytes('123456789'))) -ne 0xCBF43926) { throw 'CRC32 self-test falhou' }
+    $crc32Test = Get-Crc32 ([Text.Encoding]::ASCII.GetBytes('123456789'))
+    if ([uint64]$crc32Test -ne 3421780262L) { throw ("CRC32 self-test falhou: recebido 0x{0:X8}" -f $crc32Test) }
     $edState = New-ServiceState 'Editor' 0x03ED 0x2002
     $libState = New-ServiceState 'Librarian' 0x03EF 0x2003
     $ed = Get-Hex (Build-ConnectSegment $edState)

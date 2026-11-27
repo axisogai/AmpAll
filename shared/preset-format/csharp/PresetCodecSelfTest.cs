@@ -1,0 +1,69 @@
+#if !NETFRAMEWORK
+#error This test source is intended for the Windows PowerShell Add-Type self-test.
+#endif
+using System;
+using System.Collections.Generic;
+using System.Text;
+using AmpAll.PresetFormat;
+
+public static class PresetCodecSelfTest
+{
+    public static string Run()
+    {
+        var names = new List<string> { "Gain", "Delay", "GuitarProc", "TapeEcho" };
+        var bytes = new List<byte>();
+        Add(bytes, Int32.MinValue, 2, BitConverter.GetBytes(1));
+        Add(bytes, Int32.MinValue + 1, 4, Encoding.ASCII.GetBytes("PSRP"));
+        Add(bytes, Int32.MinValue + 3, 7, BitConverter.GetBytes(2));
+        Add(bytes, 0, 4, Encoding.ASCII.GetBytes("Lead the Way"));
+        Add(bytes, Int32.MinValue + 5, 7, BitConverter.GetBytes(3));
+        Add(bytes, 1, 3, BitConverter.GetBytes(0.5f));
+        Add(bytes, unchecked((int)0x80000004), 0, new byte[0]);
+        Add(bytes, Int32.MinValue + 2, 0, new byte[0]);
+        bytes.AddRange(new byte[] { 0xAA, 0xBB, 0xCC });
+
+        byte[] source = bytes.ToArray();
+        var doc = PresetDocument.Parse(source, names);
+        Assert(doc.IsComplete, "Parser must stop only at unknown tail.");
+        Assert(doc.Records.Count == 8, "Record count");
+        Assert(doc.Records[2].KeyName == "BLOCK", "BLOCK marker");
+        Assert(doc.Records[2].Int32Value == 2, "BLOCK ID");
+        Assert(doc.Records[2].SymbolName == null, "Marker payload is not key symbol");
+        Assert(doc.Records[4].KeyName == "FLOW", "FLOW marker");
+        Assert(doc.Records[5].SymbolName == "Delay", "Exact symbol mapping");
+        Assert(doc.Records[6].KeyName == "KEY:0x80000004", "Unknown key preservation");
+        Assert(doc.ToByteArray().Length == source.Length, "Round-trip length");
+        Assert(Equal(doc.ToByteArray(), source), "Byte-for-byte unchanged round trip");
+        Assert(doc.TrailingBytes.Length == 3, "Trailing bytes retained");
+
+        var edited = doc.ReplaceRecord(5, doc.Records[5].WithSingle(0.75f));
+        byte[] editedBytes = edited.ToByteArray();
+        Assert(editedBytes.Length == source.Length, "Same-size edit retains document length");
+        Assert(editedBytes[editedBytes.Length - 1] == 0xCC, "Tail survives edit");
+        var reparsed = PresetDocument.Parse(editedBytes, names);
+        Assert(Math.Abs(reparsed.Records[5].SingleValue - 0.75f) < 0.00001f, "Edited float round-trip");
+        Assert(reparsed.Records[6].KeyName == "KEY:0x80000004", "Unknown record survives edit");
+
+        var index = SymbolTableText.ParseIndex("0000;Gain\r\n0001;Delay\r\n0002;GuitarProc\r\n0003;TapeEcho\r\n");
+        Assert(index.Count == 4 && index[3] == "TapeEcho", "Symbol index import");
+        return "PASS: record parse, symbol mapping, unknown marker, trailing bytes, exact round-trip, local float edit, symbol index.";
+    }
+
+    private static void Add(List<byte> target, int key, ushort type, byte[] payload)
+    {
+        target.AddRange(BitConverter.GetBytes(key));
+        target.AddRange(BitConverter.GetBytes(type));
+        if (type == 4) target.AddRange(BitConverter.GetBytes(payload.Length));
+        target.AddRange(payload);
+    }
+    private static bool Equal(byte[] a, byte[] b)
+    {
+        if (a.Length != b.Length) return false;
+        for (int i = 0; i < a.Length; i++) if (a[i] != b[i]) return false;
+        return true;
+    }
+    private static void Assert(bool ok, string name)
+    {
+        if (!ok) throw new Exception("Preset codec self-test failed: " + name);
+    }
+}

@@ -439,7 +439,16 @@ function Get-PresetDecodeReport([byte[]]$Body, [string[]]$SymbolNames) {
             -2147483645 { 'BLOCK' }
             -2147483643 { 'FLOW' }
             -2147483642 { 'PARAM_COUNT' }
-            default { if ($key -ge 0 -and $key -lt $SymbolNames.Length) { "SYM:$($SymbolNames[$key])" } else { "KEY:0x$('{0:X8}' -f [uint32]$key)" } }
+            default {
+                if ($key -ge 0 -and $key -lt $SymbolNames.Length) { "SYM:$($SymbolNames[$key])" }
+                else {
+                    # Preserve the exact 32-bit bit pattern for reserved/unknown
+                    # negative markers without a signed-to-UInt32 cast (PS 5.1 rejects it).
+                    $keyBytes = [BitConverter]::GetBytes([int32]$key)
+                    $keyHex = [BitConverter]::ToUInt32($keyBytes,0).ToString('X8')
+                    "KEY:0x$keyHex"
+                }
+            }
         }
         if ($type -eq 4 -and $key -eq -2147483647 -and $value -notin @('PSRP','TRTG')) { $lines.Add("AVISO: magic inesperado '$value'") }
         $lines.Add(('{0:D4} offset={1} key={2} type={3} value={4}' -f $recordCount,$start,$keyName,$type,$value))
@@ -692,8 +701,15 @@ if ($SelfTest) {
     $end=New-Object byte[] 6
     [BitConverter]::GetBytes([int32]([int32]::MinValue+2)).CopyTo($end,0); [BitConverter]::GetBytes([uint16]0).CopyTo($end,4)
     $synthetic.AddRange($end)
+    # Unknown reserved negative keys must render as their unsigned 32-bit hex,
+    # not throw under Windows PowerShell 5.1.
+    $unknown=New-Object byte[] 10
+    [BitConverter]::GetBytes([int32]([int32]::MinValue+4)).CopyTo($unknown,0)
+    [BitConverter]::GetBytes([uint16]2).CopyTo($unknown,4)
+    Set-U32 $unknown 6 1
+    $synthetic.AddRange($unknown)
     $decodeTest=Get-PresetDecodeReport ($synthetic.ToArray()) ([string[]]@())
-    if (-not $decodeTest.IsValid -or $decodeTest.RecordCount -ne 3) { throw 'Preset decode self-test falhou.' }
+    if (-not $decodeTest.IsValid -or $decodeTest.RecordCount -ne 4 -or $decodeTest.Text -notmatch 'KEY:0x80000004') { throw 'Preset decode self-test falhou para marcador reservado negativo.' }
     $truncated=[byte[]](0,0,0,128,2,0,1,0)
     $decodeBad=Get-PresetDecodeReport $truncated ([string[]]@())
     if ($decodeBad.IsValid) { throw 'Decoder aceitou preset truncado.' }

@@ -8,6 +8,7 @@ Target: Line 6 AMPLIFi 75, USB hardware ID reported by Windows: `VID_0E41&PID_50
 - Windows enumerates a Line 6 USB device and the installed Line 6 driver package was inspected.
 - Earlier inspection identified the Line 6 interposer device interface GUID used by the vendor driver.
 - No USB command channel for Editor/Librarian, preset transfer, or parameter editing has yet been demonstrated.
+- The official AMPLIFi 75 pilot guide documents USB as a stereo in/out audio interface and recommends it for firmware updates; it does not document preset editing or Librarian/Editor control over USB. See [Line 6 AMPLIFi Pilot's Guide](https://line6.com/data/6/0a020a3d73c35841adf80a266/application/pdf/AMPLIFi%20Pilot) and [Line 6 USB firmware-update instructions](https://kb.line6.com/how-to-update-amplifi-30-75-150-fx100-tt-with-windows-or-osx).
 - Bluetooth SPP remains the only proven application-control transport.
 
 ## Safe diagnostic stages

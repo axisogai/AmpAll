@@ -8,6 +8,7 @@ on:
       - 'windows/source/AMPLIFiRemoteTest-v1.5.7-net48-source.zip'
       - 'windows/overlays/**'
       - 'tools/windows/**'
+      - 'shared/preset-format/**'
       - '.github/workflows/build-windows.yml'
 
 concurrency:

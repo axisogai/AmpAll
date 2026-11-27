@@ -1,6 +1,3 @@
-#if !NETFRAMEWORK
-#error This test source is intended for the Windows PowerShell Add-Type self-test.
-#endif
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -24,7 +21,7 @@ public static class PresetCodecSelfTest
 
         byte[] source = bytes.ToArray();
         var doc = PresetDocument.Parse(source, names);
-        Assert(doc.IsComplete, "Parser must stop only at unknown tail.");
+        Assert(!doc.IsComplete, "Unknown tail must be reported as unparsed.");
         Assert(doc.Records.Count == 8, "Record count");
         Assert(doc.Records[2].KeyName == "BLOCK", "BLOCK marker");
         Assert(doc.Records[2].Int32Value == 2, "BLOCK ID");

@@ -1,0 +1,44 @@
+# C# preset record codec
+
+This is the first shared-runtime implementation of the AMPLIFi active-preset record envelope, targeting the .NET Framework-compatible C# subset so it can be consumed by the Windows client and independently ported to Kotlin.
+
+## Current capabilities
+
+- Parses the confirmed 6-byte record header: signed 32-bit key + unsigned 16-bit type, little-endian.
+- Supports observed payload encodings: no payload (type 0), fixed 4-byte values (types 1, 2, 3 and 7), and length-prefixed ASCII (type 4).
+- Resolves non-negative keys against the exact ordered symbol-name list supplied by the caller.
+- Identifies reserved structural keys: SECTION, MAGIC, SECTION_END, BLOCK, FLOW and PARAM_COUNT.
+- Retains each record's original key, type, payload, offset and order.
+- Retains an unparsed tail if an unknown type, malformed length or truncated record is encountered.
+- Supports local replacement of fixed-width Int32 and Single values and text values.
+- Re-encodes edited records while preserving unknown records and the unparsed tail. An unchanged parse returns the original byte array exactly.
+- Imports the exported `NNNN;SymbolName` symbol index without normalizing spelling.
+
+## Minimal use
+
+```csharp
+var names = SymbolTableText.ParseIndex(File.ReadAllText(symbolIndexPath));
+var preset = PresetDocument.Parse(File.ReadAllBytes(presetPath), names);
+
+if (!preset.IsComplete)
+    throw new InvalidDataException("Preset contains an unparsed tail; inspect before editing.");
+
+var firstGain = preset.FindSymbol("Gain").FirstOrDefault();
+var changed = preset.ReplaceRecord(index, firstGain.WithText("New local label"));
+File.WriteAllBytes(outputPath, changed.ToByteArray());
+```
+
+The snippet is illustrative: callers must determine the record index explicitly and must not assume that every symbol named `Gain` is a user-facing preset name.
+
+## Current limitations
+
+- The raw binary sample has not yet been added as a repository fixture. Tests currently use synthetic byte-level vectors.
+- Type 1, 2 and 7 are exposed as raw 32-bit integers; type 3 as IEEE-754 Single; type 4 as ASCII. Their semantic meanings are not inferred from type alone.
+- Unknown record types stop semantic parsing; their bytes remain in `TrailingBytes` and are appended unchanged on export.
+- A changed length-prefixed text value changes subsequent offsets. The record order and all other raw payloads remain intact, but the resulting binary has not been validated against hardware.
+- This codec does not send data to the amplifier and does not implement preset write/load/save commands.
+- No complete serialization specification or write-back safety validation exists. Do not use this implementation to write to hardware.
+
+## Self-test
+
+`PresetCodecSelfTest.Run()` covers symbol mapping, marker identification, unknown-key preservation, tail retention, exact unchanged round-trip, a local float edit and symbol-index import. Windows CI compiles and executes it using Windows PowerShell `Add-Type`.

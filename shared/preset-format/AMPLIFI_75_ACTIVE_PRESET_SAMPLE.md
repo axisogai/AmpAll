@@ -1,0 +1,83 @@
+# AMPLIFi preset record format — confirmed read-only sample
+
+## Evidence and scope
+
+This note records the first complete active-tone read from a Line 6 AMPLIFi 75 using Librarian `GET_PRESET_FILE` (command `0x0B`) with index `-1` (`FF FF FF FF`). The operation was read-only.
+
+Sample:
+- Capture: 2026-11-27 13:03:34
+- Result code: `0` (success)
+- Raw payload: 1,309 bytes
+- SHA-256: `65B23FB2F06BD605F80BA602C969AA7F43B55CFAADB1D073A2D3D0DC049E48EA`
+- Decoder: 136 records; basic structure valid
+
+This is a confirmed sample for AMPLIFi 75, not a complete specification for every AMPLIFi model or firmware.
+
+## Record stream
+
+The payload is a sequence of typed records. The current decoder exposes:
+- `SECTION`: begins a section; type 2 in this sample.
+- `MAGIC`: section marker; type 2.
+- `BLOCK`: block identifier; type 7, four-byte symbol-table index.
+- `FLOW`: model/flow identifier; type 7, four-byte symbol-table index.
+- `PARAM_COUNT`: number of parameter records in the following block; type 2.
+- `SYM:<name>`: named parameter or state value; types 1, 2, or 3 in this sample.
+- `KEY:0x80000004`: unknown/reserved marker, type 0, no decoded payload.
+- `SECTION_END`: ends a section; type 0.
+
+Do not discard unrecognized records. Retain each record's original bytes, key, type, order and offset so an import/export round-trip can preserve data not yet understood.
+
+## Active tone sample: “Lead the Way”
+
+Top-level section metadata includes `SYM:Gain = "Lead the Way"`. This is the observed display-name field in this sample; do not infer semantics from the symbol name alone.
+
+The main section begins with:
+- `BLOCK 596 = GuitarProc`
+- `FLOW 523 = ToneMatchGuitarFlow`
+- `PARAM_COUNT 25`
+
+The following state symbols were observed:
+- FX mix: `FX1MixState=1`, `FX2MixState=0.523101`, `FX3MixState=0.201232`, `FX4MixState=0.401437`
+- Post routing flags: `FX1PostState=0`, `FX2PostState=0`, `FX3PostState=1`, `FX4PostState=1`
+- Enable flags: `FX1EnableState=1`, `FX2EnableState=0`, `FX3EnableState=1`, `FX4EnableState=1`
+- Other flags: `WahEnableState=0`, `VolumePedalEnableState=1`, `GateEnableState=1`, `CabEnableState=1`, `PostCompEnableState=1`, `PostEQEnableState=0`, `StudioModeState=1`, `headphoneState=0`
+- `ChannelVolumeState=0.647331`
+
+Keep enable and post-routing flags as separate properties.
+
+## Blocks and parameters observed
+
+The `BLOCK` and `FLOW` identifiers resolve through the symbol table. In this sample:
+
+| Block ID / name | Flow ID / model | Parameters |
+|---|---|---|
+| 318 / Gate | 318 / Gate | ThreshState=-76.5832; DecayState=0.802361 |
+| 499 / VolumePedal | 499 / VolumePedal | VolumeState=1; MinVolState=0; MaxVolState=1 |
+| 526 / Wah | 508 / Colorful | PedalState=0.617043 |
+| 527 / FX1 | 291 / Screamer | State=0.5; DriveState=0.998973; GainState=0.102156; ToneState=0.452259 |
+| 529 / FX2 | 218 / JetFlanger | SpeedState=0.0533188; DepthState=0.2; FeedbackState=0.63; ManualState=0.76; SyncSelectState=0 |
+| 531 / FX3 | 201 / TapeEcho | TimeState=0.244831; FeedbackState=0.458419; BassState=0.5; TrebleState=0.344643; SyncSelectState=8 |
+| 533 / FX4 | 306 / DarkHall1 | DecayState=0.605749; PreDelayState=0.243326; ToneState=0.6631957 |
+| 535 / Amp | 30 / Solo100Head | BassState=0.423511; MidState=0.528234; TrebleState=0.60883; GainState=1; PresenceState=0.7880304 |
+| 536 / Air | 8 / TNGAIRReflections | LevelState=0.200719 |
+| 537 / LiveCab | 364 / 4x12BritT75Live2x12 | no parameter records |
+| 538 / StudioCab | 471 / 4x12BritT75Studio421 | no parameter records |
+| 539 / PostComp | 381 / SharcPodFixedComp | Thresh/GState=0.845996; GainState=0 |
+| 541 / PostEQ | 384 / ParaGraphic4_band | LowState=0.164995; gainState=0.50462; LMidState=0.0514258; gain.1State=0.503593; HMidState=0.373479; GainState=0.505133; HiState=0.575562; gain.2State=0.402464 |
+
+The Air block's `LevelState=0.200719` is distinct from the top-level `TNGAIRReflections=1` flag/value.
+
+## Parser and data-model requirements
+
+1. Preserve raw preset bytes and the complete ordered record stream.
+2. Resolve `BLOCK` and `FLOW` indices only through the symbol table for the same device/session. Keep numeric IDs even when a name is unavailable.
+3. Treat `PARAM_COUNT` as structural metadata and validate it against the subsequent parameter records; do not silently truncate on mismatch.
+4. Preserve parameter names with exact case and punctuation (for example `Thresh/GState`, `gain.1State`, `gain.2State`).
+5. Preserve raw numeric representation and decoded numeric value. Do not assume every normalized-looking float is a 0–1 percentage; Gate threshold is negative and SyncSelect values are integers.
+6. Preserve unknown/reserved records such as `KEY:0x80000004` verbatim.
+7. Distinguish confirmed sample observations from inferred UI labels, units, ranges, and semantics.
+8. No preset write, load, save, rename, or slot enumeration is authorized by this read-only evidence.
+
+## Next validation
+
+Use additional read-only captures of different active tones to determine which record types, block layouts, optional sections, and parameter encodings vary. Do not write presets to hardware until a separate, verified serialization and read-back test plan exists.

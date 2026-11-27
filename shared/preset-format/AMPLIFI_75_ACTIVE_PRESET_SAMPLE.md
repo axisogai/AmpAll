@@ -27,6 +27,44 @@ The payload is a sequence of typed records. The current decoder exposes:
 
 Do not discard unrecognized records. Retain each record's original bytes, key, type, order and offset so an import/export round-trip can preserve data not yet understood.
 
+## Symbol table reference
+
+A complete symbol-name dump supplied from the same AMPLIFi 75 session contains **611 entries**, indexed contiguously from `0000` through `0610`. The numeric index is the identity; the string is the exact symbol spelling. Preserve both.
+
+Selected confirmed indices used by the sample decoder:
+
+| Index | Exact symbol |
+|---:|---|
+| 0000 | Gain |
+| 0001 | Delay |
+| 0030 | Solo100Head |
+| 0201 | TapeEcho |
+| 0218 | JetFlanger |
+| 0291 | Screamer |
+| 0306 | DarkHall1 |
+| 0318 | Gate |
+| 0364 | 4x12BritT75Live2x12 |
+| 0381 | SharcPodFixedComp |
+| 0384 | ParaGraphic4_band |
+| 0471 | 4x12BritT75Studio421 |
+| 0499 | VolumePedal |
+| 0508 | Colorful |
+| 0523 | ToneMatchGuitarFlow |
+| 0526 | Wah |
+| 0527 | FX1 |
+| 0529 | FX2 |
+| 0531 | FX3 |
+| 0533 | FX4 |
+| 0535 | Amp |
+| 0536 | Air |
+| 0537 | LiveCab |
+| 0538 | StudioCab |
+| 0539 | PostComp |
+| 0541 | PostEQ |
+| 0596 | GuitarProc |
+
+The full device-generated symbol-name index remains the authoritative lookup source for all other IDs. Do not substitute a guessed name or normalize case, spaces, punctuation, or spelling. The index is device/firmware evidence and should be versioned with the capture that produced it.
+
 ## Active tone sample: “Lead the Way”
 
 Top-level section metadata includes `SYM:Gain = "Lead the Way"`. This is the observed display-name field in this sample; do not infer semantics from the symbol name alone.

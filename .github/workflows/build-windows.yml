@@ -68,15 +68,29 @@ jobs:
         run: |
           msbuild "$env:PROJECT_PATH" /restore /m /p:Configuration=Release /p:Platform=AnyCPU /verbosity:minimal
 
-      - name: Include read-only probe in artifact
+      - name: Include diagnostic scripts in artifact
         shell: pwsh
         run: |
           $releaseRoot = Join-Path $env:RUNNER_TEMP "AmpAll-Windows/AMPLIFiRemoteTest/bin/Release"
           $toolsRoot = Join-Path $releaseRoot "AmpAll-Tools"
           New-Item -ItemType Directory -Force -Path $toolsRoot | Out-Null
-          Copy-Item -LiteralPath "tools/windows/Probe-AmplifiEditorReadOnly.ps1" -Destination (Join-Path $toolsRoot "Probe-AmplifiEditorReadOnly.ps1") -Force
-          if (-not (Test-Path (Join-Path $toolsRoot "Probe-AmplifiEditorReadOnly.ps1"))) {
-            throw "Read-only probe was not copied into the release artifact."
+          $scripts = Get-ChildItem -LiteralPath "tools/windows" -Filter "*.ps1" -File
+          if (-not $scripts -or $scripts.Count -lt 4) {
+            throw "Expected Windows diagnostic scripts were not found."
+          }
+          foreach ($script in $scripts) {
+            Copy-Item -LiteralPath $script.FullName -Destination (Join-Path $toolsRoot $script.Name) -Force
+            Write-Host "Included diagnostic script: $($script.Name)"
+          }
+          foreach ($required in @(
+            "Probe-AmplifiEditorReadOnly.ps1",
+            "Inspect-AmplifiUsb.ps1",
+            "Query-AmplifiUsbVersion.ps1",
+            "Inspect-AmplifiMidi.ps1"
+          )) {
+            if (-not (Test-Path (Join-Path $toolsRoot $required))) {
+              throw "Required diagnostic script missing from artifact: $required"
+            }
           }
 
       - uses: actions/upload-artifact@v4

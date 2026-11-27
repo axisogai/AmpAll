@@ -450,6 +450,17 @@ function Get-PresetDecodeReport([byte[]]$Body, [string[]]$SymbolNames) {
                 }
             }
         }
+        # BLOCK and FLOW payloads are symbol-table indices, not model names or
+        # arbitrary numeric IDs. Resolve them against the exact table downloaded
+        # from this amplifier/firmware for this session.
+        if (($keyName -eq 'BLOCK' -or $keyName -eq 'FLOW') -and $raw.Length -eq 4) {
+            $symbolId = [BitConverter]::ToInt32($raw,0)
+            if ($symbolId -ge 0 -and $symbolId -lt $SymbolNames.Length) {
+                $value = "$symbolId ($($SymbolNames[$symbolId]))"
+            } else {
+                $value = "$symbolId (símbolo fora da tabela)"
+            }
+        }
         if ($type -eq 4 -and $key -eq -2147483647 -and $value -notin @('PSRP','TRTG')) { $lines.Add("AVISO: magic inesperado '$value'") }
         $lines.Add(('{0:D4} offset={1} key={2} type={3} value={4}' -f $recordCount,$start,$keyName,$type,$value))
     }
@@ -491,7 +502,8 @@ function Save-LivePreset($Response, [string[]]$SymbolNames) {
         ''
         "Arquivo bruto: $rawPath"
     ) -join [Environment]::NewLine
-    [IO.File]::WriteAllText($reportPath,$report,[Text.UTF8Encoding]::new($false))
+    # UTF-8 with BOM keeps Portuguese accents readable in Windows PowerShell/Notepad.
+    [IO.File]::WriteAllText($reportPath,$report,[Text.UTF8Encoding]::new($true))
     if (-not $decoded.IsValid) { throw "Bytes brutos preservados em $rawPath; estrutura ainda não validada. Consulte $reportPath." }
     Write-Host "[LIVE PRESET] $($body.Length) bytes; $($decoded.RecordCount) registros; cauda=$($decoded.TailBytes)."
     Write-Host "[LIVE PRESET RAW] $rawPath"
@@ -587,6 +599,20 @@ function Run-Probe {
             else { $names = $names[0..($names.Length - 2)] }
         }
         if ($names.Length -ne $symbolCount) { throw "Quantidade de nomes não confere: header=$symbolCount nomes=$($names.Length)" }
+        # Keep a local copy of the exact amp/firmware dictionary so future
+        # offline decoding never depends on another hardware query.
+        $symbolStamp = Get-Date -Format 'yyyyMMdd_HHmmss'
+        $symbolFolder = Split-Path -Parent $script:LogPath
+        $symbolRawPath = Join-Path $symbolFolder ("AmpAll_SymbolTable_{0}.bin" -f $symbolStamp)
+        $symbolTextPath = Join-Path $symbolFolder ("AmpAll_SymbolTable_{0}.txt" -f $symbolStamp)
+        [IO.File]::WriteAllBytes($symbolRawPath,$symbolTable)
+        $symbolLines = New-Object 'System.Collections.Generic.List[string]'
+        for ($symbolId=0; $symbolId -lt $names.Length; $symbolId++) {
+            $symbolLines.Add(('{0:D4};{1}' -f $symbolId,$names[$symbolId]))
+        }
+        [IO.File]::WriteAllText($symbolTextPath,($symbolLines -join [Environment]::NewLine),[Text.UTF8Encoding]::new($true))
+        Write-Host "[SYMBOLS FILE] Binário: $symbolRawPath"
+        Write-Host "[SYMBOLS FILE] Índice: $symbolTextPath"
         $crc = Get-Crc32 $symbolTable
         $crcArgs = [BitConverter]::GetBytes([uint32]$crc)
         Write-Host "[SYMBOLS] Tabela validada: $($symbolTable.Length) bytes, $symbolCount símbolos; CRC32=0x$('{0:X8}' -f $crc)."
@@ -698,6 +724,16 @@ if ($SelfTest) {
     [BitConverter]::GetBytes([int32]([int32]::MinValue+1)).CopyTo($magic,0); [BitConverter]::GetBytes([uint16]4).CopyTo($magic,4); Set-U32 $magic 6 4
     [Text.Encoding]::ASCII.GetBytes('PSRP').CopyTo($magic,10)
     $synthetic.AddRange($magic)
+    $blockMarker=New-Object byte[] 10
+    [BitConverter]::GetBytes([int32]([int32]::MinValue+3)).CopyTo($blockMarker,0)
+    [BitConverter]::GetBytes([uint16]2).CopyTo($blockMarker,4)
+    Set-U32 $blockMarker 6 1
+    $synthetic.AddRange($blockMarker)
+    $flowMarker=New-Object byte[] 10
+    [BitConverter]::GetBytes([int32]([int32]::MinValue+5)).CopyTo($flowMarker,0)
+    [BitConverter]::GetBytes([uint16]2).CopyTo($flowMarker,4)
+    Set-U32 $flowMarker 6 2
+    $synthetic.AddRange($flowMarker)
     $end=New-Object byte[] 6
     [BitConverter]::GetBytes([int32]([int32]::MinValue+2)).CopyTo($end,0); [BitConverter]::GetBytes([uint16]0).CopyTo($end,4)
     $synthetic.AddRange($end)
@@ -708,8 +744,13 @@ if ($SelfTest) {
     [BitConverter]::GetBytes([uint16]2).CopyTo($unknown,4)
     Set-U32 $unknown 6 1
     $synthetic.AddRange($unknown)
-    $decodeTest=Get-PresetDecodeReport ($synthetic.ToArray()) ([string[]]@())
-    if (-not $decodeTest.IsValid -or $decodeTest.RecordCount -ne 4 -or $decodeTest.Text -notmatch 'KEY:0x80000004') { throw 'Preset decode self-test falhou para marcador reservado negativo.' }
+    $decodeTest=Get-PresetDecodeReport ($synthetic.ToArray()) ([string[]]@('Unused','GuitarProc','Screamer'))
+    if (-not $decodeTest.IsValid -or $decodeTest.RecordCount -ne 6 -or
+        $decodeTest.Text -notmatch 'key=BLOCK type=2 value=1 \(GuitarProc\)' -or
+        $decodeTest.Text -notmatch 'key=FLOW type=2 value=2 \(Screamer\)' -or
+        $decodeTest.Text -notmatch 'KEY:0x80000004') {
+        throw 'Preset decode self-test falhou para resolução de BLOCK/FLOW ou marcador reservado negativo.'
+    }
     $truncated=[byte[]](0,0,0,128,2,0,1,0)
     $decodeBad=Get-PresetDecodeReport $truncated ([string[]]@())
     if ($decodeBad.IsValid) { throw 'Decoder aceitou preset truncado.' }

@@ -23,8 +23,17 @@ var preset = PresetDocument.Parse(File.ReadAllBytes(presetPath), names);
 if (!preset.IsComplete)
     throw new InvalidDataException("Preset contains an unparsed tail; inspect before editing.");
 
-var firstGain = preset.FindSymbol("Gain").FirstOrDefault();
-var changed = preset.ReplaceRecord(index, firstGain.WithText("New local label"));
+int recordIndex = -1;
+for (int i = 0; i < preset.Records.Count; i++)
+{
+    if (preset.Records[i].KeyName == "SYM:Gain" && preset.Records[i].HasText)
+    {
+        recordIndex = i;
+        break;
+    }
+}
+if (recordIndex < 0) throw new InvalidDataException("No text Gain record found.");
+var changed = preset.ReplaceRecord(recordIndex, preset.Records[recordIndex].WithText("New local label"));
 File.WriteAllBytes(outputPath, changed.ToByteArray());
 ```
 

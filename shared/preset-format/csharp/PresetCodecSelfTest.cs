@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Text;
 using AmpAll.PresetFormat;
 
@@ -62,6 +63,27 @@ public static class PresetCodecSelfTest
 
         var index = SymbolTableText.ParseIndex("0000;Gain\r\n0001;Delay\r\n0002;GuitarProc\r\n0003;TapeEcho\r\n");
         Assert(index.Count == 4 && index[3] == "TapeEcho", "Symbol index import");
+        string tempDir = Path.Combine(Path.GetTempPath(), "AmpAllPresetCodec-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            string presetPath = Path.Combine(tempDir, "source.bin");
+            string symbolsPath = Path.Combine(tempDir, "symbols.txt");
+            string copyPath = Path.Combine(tempDir, "edited-copy.bin");
+            File.WriteAllText(presetPath, Convert.ToBase64String(source));
+            File.WriteAllBytes(presetPath, source);
+            File.WriteAllText(symbolsPath, "0000;Gain\\r\\n0001;Delay\\r\\n0002;GuitarProc\\r\\n0003;TapeEcho\\r\\n0004;GateEnableState\\r\\n", Encoding.UTF8);
+            var loaded = PresetFileStore.Load(presetPath, symbolsPath);
+            Assert(Equal(loaded.ToByteArray(), source), "Local file load round-trip");
+            PresetFileStore.SaveNewFile(loaded.WithName("Saved Copy"), copyPath);
+            var saved = PresetFileStore.Load(copyPath, symbolsPath);
+            Assert(saved.Name == "Saved Copy", "Local create-new save");
+            bool refusedOverwrite = false;
+            try { PresetFileStore.SaveNewFile(saved, copyPath); }
+            catch (IOException) { refusedOverwrite = true; }
+            Assert(refusedOverwrite, "Local save must never overwrite");
+        }
+        finally { Directory.Delete(tempDir, true); }
         return "PASS: record parse, symbol mapping, unknown marker, trailing bytes, exact round-trip, local float edit, symbol index.";
     }
 

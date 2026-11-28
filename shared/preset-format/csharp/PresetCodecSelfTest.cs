@@ -10,9 +10,9 @@ public static class PresetCodecSelfTest
         var names = new List<string> { "Gain", "Delay", "GuitarProc", "TapeEcho" };
         var bytes = new List<byte>();
         Add(bytes, Int32.MinValue, 2, BitConverter.GetBytes(1));
-        Add(bytes, Int32.MinValue + 1, 4, Encoding.ASCII.GetBytes("PSRP"));
+        Add(bytes, Int32.MinValue + 1, 2, BitConverter.GetBytes(unchecked((int)0x50525350)));
         Add(bytes, Int32.MinValue + 3, 7, BitConverter.GetBytes(2));
-        Add(bytes, 0, 4, Encoding.ASCII.GetBytes("Lead the Way"));
+        Add(bytes, 0, 4, Encoding.ASCII.GetBytes("Lead the Way\\0"));
         Add(bytes, Int32.MinValue + 5, 7, BitConverter.GetBytes(3));
         Add(bytes, 1, 3, BitConverter.GetBytes(0.5f));
         Add(bytes, unchecked((int)0x80000004), 0, new byte[0]);
@@ -32,6 +32,11 @@ public static class PresetCodecSelfTest
         Assert(doc.Blocks[0].Records.Count == 5, "Block view record range");
         Assert(doc.Records[4].KeyName == "FLOW", "FLOW marker");
         Assert(doc.Records[5].SymbolName == "Delay", "Exact symbol mapping");
+        Assert(doc.Name == "Lead the Way", "Preset name from info section");
+        var renamed = doc.ReplaceRecord(3, doc.Records[3].WithText("Local Name"));
+        Assert(renamed.Name == "Local Name", "Local preset rename");
+        Assert(renamed.Records[3].RawPayload[renamed.Records[3].RawPayload.Length - 1] == 0, "Edited name remains NUL terminated");
+        Assert(doc.Blocks[0].Parameters.Count == 2, "Block parameter view");
         Assert(doc.Records[6].KeyName == "KEY:0x80000004", "Unknown key preservation");
         Assert(doc.ToByteArray().Length == source.Length, "Round-trip length");
         Assert(Equal(doc.ToByteArray(), source), "Byte-for-byte unchanged round trip");

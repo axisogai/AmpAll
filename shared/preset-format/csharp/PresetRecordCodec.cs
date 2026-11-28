@@ -89,7 +89,7 @@ namespace AmpAll.PresetFormat
         public PresetRecord WithText(string value)
         {
             Ensure(HasText, "Only text records can be edited this way.");
-            byte[] text = Encoding.ASCII.GetBytes((value ?? String.Empty) + '\\0');
+            byte[] text = Encoding.ASCII.GetBytes((value ?? String.Empty) + '\0');
             byte[] payload = new byte[text.Length];
             Buffer.BlockCopy(text, 0, payload, 0, text.Length);
             return new PresetRecord(Key, Type, payload, Offset, 0) { SymbolName = SymbolName };

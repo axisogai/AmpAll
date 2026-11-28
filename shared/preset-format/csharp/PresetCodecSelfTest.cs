@@ -70,9 +70,8 @@ public static class PresetCodecSelfTest
             string presetPath = Path.Combine(tempDir, "source.bin");
             string symbolsPath = Path.Combine(tempDir, "symbols.txt");
             string copyPath = Path.Combine(tempDir, "edited-copy.bin");
-            File.WriteAllText(presetPath, Convert.ToBase64String(source));
             File.WriteAllBytes(presetPath, source);
-            File.WriteAllText(symbolsPath, "0000;Gain\\r\\n0001;Delay\\r\\n0002;GuitarProc\\r\\n0003;TapeEcho\\r\\n0004;GateEnableState\\r\\n", Encoding.UTF8);
+            File.WriteAllText(symbolsPath, "0000;Gain\r\n0001;Delay\r\n0002;GuitarProc\r\n0003;TapeEcho\r\n0004;GateEnableState\r\n", Encoding.UTF8);
             var loaded = PresetFileStore.Load(presetPath, symbolsPath);
             Assert(Equal(loaded.ToByteArray(), source), "Local file load round-trip");
             PresetFileStore.SaveNewFile(loaded.WithName("Saved Copy"), copyPath);

@@ -43,16 +43,22 @@ jobs:
           $coreRoot = Join-Path $sourceRoot "Core"
           New-Item -ItemType Directory -Force -Path $coreRoot | Out-Null
           Copy-Item -LiteralPath "shared/preset-format/csharp/PresetRecordCodec.cs" -Destination (Join-Path $coreRoot "PresetRecordCodec.cs") -Force
+          Copy-Item -LiteralPath "shared/preset-format/csharp/PresetFileStore.cs" -Destination (Join-Path $coreRoot "PresetFileStore.cs") -Force
           $project = Join-Path $sourceRoot "AMPLIFiRemoteTest.csproj"
           [xml]$xml = Get-Content -LiteralPath $project
           $ns = New-Object System.Xml.XmlNamespaceManager($xml.NameTable)
           $ns.AddNamespace("msb", $xml.DocumentElement.NamespaceURI)
-          $existing = $xml.SelectSingleNode("//msb:Compile[@Include='Core\PresetRecordCodec.cs']", $ns)
-          if (-not $existing) {
-            $group = $xml.CreateElement("ItemGroup", $xml.DocumentElement.NamespaceURI)
-            $compile = $xml.CreateElement("Compile", $xml.DocumentElement.NamespaceURI)
-            $compile.SetAttribute("Include", "Core\PresetRecordCodec.cs")
-            [void]$group.AppendChild($compile)
+          $group = $null
+          foreach ($relative in @("Core\PresetRecordCodec.cs", "Core\PresetFileStore.cs")) {
+            $existing = $xml.SelectSingleNode("//msb:Compile[@Include='$relative']", $ns)
+            if (-not $existing) {
+              if ($null -eq $group) { $group = $xml.CreateElement("ItemGroup", $xml.DocumentElement.NamespaceURI) }
+              $compile = $xml.CreateElement("Compile", $xml.DocumentElement.NamespaceURI)
+              $compile.SetAttribute("Include", $relative)
+              [void]$group.AppendChild($compile)
+            }
+          }
+          if ($null -ne $group) {
             [void]$xml.DocumentElement.AppendChild($group)
             $xml.Save($project)
           }

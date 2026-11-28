@@ -303,7 +303,12 @@ namespace AmpAll.PresetFormat
             }
         }
 
-        public string Name\n        {\n            get { var first = _records.FirstOrDefault(x => x.HasText); return first == null ? String.Empty : first.TextValue; }\n        }\n\n        public IEnumerable<PresetRecord> FindSymbol(string exactName)
+        public string Name
+        {
+            get { var first = _records.FirstOrDefault(x => x.HasText); return first == null ? String.Empty : first.TextValue; }
+        }
+
+        public IEnumerable<PresetRecord> FindSymbol(string exactName)
         {
             return _records.Where(r => String.Equals(r.SymbolName, exactName, StringComparison.Ordinal));
         }

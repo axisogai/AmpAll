@@ -32,12 +32,20 @@ namespace AmpAll.PresetFormat
         }
 
         public bool HasInt32 { get { return (Type == 1 || Type == 2 || Type == 7) && RawPayload.Length == 4; } }
+        public bool IsBoolean { get { return Type == 1 && RawPayload.Length == 4; } }
+        public bool IsInteger { get { return Type == 2 && RawPayload.Length == 4; } }
+        public bool IsEnum { get { return Type == 7 && RawPayload.Length == 4; } }
         public bool HasSingle { get { return Type == 3 && RawPayload.Length == 4; } }
         public bool HasText { get { return Type == 4; } }
 
         public int Int32Value
         {
             get { Ensure(HasInt32, "Record is not an Int32 record."); return BitConverter.ToInt32(RawPayload, 0); }
+        }
+
+        public bool BooleanValue
+        {
+            get { Ensure(IsBoolean, "Record is not a Boolean record."); return Int32Value != 0; }
         }
 
         public float SingleValue
@@ -76,6 +84,18 @@ namespace AmpAll.PresetFormat
         public PresetRecord WithInt32(int value)
         {
             Ensure(HasInt32, "Only fixed-width Int32 records can be edited this way.");
+            return new PresetRecord(Key, Type, BitConverter.GetBytes(value), Offset, EncodedLength) { SymbolName = this.SymbolName };
+        }
+
+        public PresetRecord WithBoolean(bool value)
+        {
+            Ensure(IsBoolean, "Only Boolean records can be edited this way.");
+            return new PresetRecord(Key, Type, BitConverter.GetBytes(value ? 1 : 0), Offset, EncodedLength) { SymbolName = this.SymbolName };
+        }
+
+        public PresetRecord WithEnum(int value)
+        {
+            Ensure(IsEnum, "Only enum records can be edited this way.");
             return new PresetRecord(Key, Type, BitConverter.GetBytes(value), Offset, EncodedLength) { SymbolName = this.SymbolName };
         }
 

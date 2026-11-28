@@ -66,6 +66,14 @@ jobs:
           Copy-Item -LiteralPath "shared/preset-format/csharp/PresetFileStore.cs" -Destination (Join-Path $coreRoot "PresetFileStore.cs") -Force
           $project = Join-Path $sourceRoot "AMPLIFiRemoteTest.csproj"
           [xml]$xml = Get-Content -LiteralPath $project
+          $systemWebExtensions = $xml.SelectSingleNode("//Reference[@Include='System.Web.Extensions']")
+          if (-not $systemWebExtensions) {
+            $references = $xml.SelectSingleNode("//ItemGroup[Reference]")
+            if (-not $references) { $references = $xml.CreateElement("ItemGroup", $xml.DocumentElement.NamespaceURI); [void]$xml.DocumentElement.AppendChild($references) }
+            $reference = $xml.CreateElement("Reference", $xml.DocumentElement.NamespaceURI)
+            $reference.SetAttribute("Include", "System.Web.Extensions")
+            [void]$references.AppendChild($reference)
+          }
           $ns = New-Object System.Xml.XmlNamespaceManager($xml.NameTable)
           $ns.AddNamespace("msb", $xml.DocumentElement.NamespaceURI)
           $group = $null

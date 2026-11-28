@@ -54,3 +54,8 @@ The snippet is illustrative: callers must determine the record index explicitly 
 ## Self-test
 
 `PresetCodecSelfTest.Run()` covers symbol mapping, marker identification, unknown-key preservation, tail retention, exact unchanged round-trip, a local float edit and symbol-index import. Windows CI compiles and executes it using Windows PowerShell `Add-Type`, and the build workflow also injects `PresetRecordCodec.cs` into the Windows application's .NET Framework project so the codec is compiled into the application assembly.
+
+
+## Windows local binary editor
+
+The Windows build adds an **Editor preset binário** entry point for a captured active-preset .bin plus the matching symbol index .txt exported by the read-only probe. It displays the decoded DSP blocks and symbol parameters, permits edits only for supported fixed-width/text record types, and saves through PresetFileStore.SaveNewFile to a new local path. Unknown records and trailing bytes remain untouched. This editor has no transport dependency and does not send changes to the amplifier.

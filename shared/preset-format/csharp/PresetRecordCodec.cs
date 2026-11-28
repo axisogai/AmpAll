@@ -312,6 +312,20 @@ namespace AmpAll.PresetFormat
         {
             return _records.Where(r => String.Equals(r.SymbolName, exactName, StringComparison.Ordinal));
         }
+
+        public PresetDocument WithName(string value)
+        {
+            int index = _records.FindIndex(r => r.HasText);
+            if (index < 0) throw new InvalidOperationException("Preset-info section has no text name record.");
+            return ReplaceRecord(index, _records[index].WithText(value));
+        }
+
+        public PresetRecord FindParameter(string blockName, string parameterName)
+        {
+            var block = Blocks.FirstOrDefault(b => String.Equals(b.BlockName, blockName, StringComparison.Ordinal));
+            return block == null ? null : block.Parameters.FirstOrDefault(p =>
+                String.Equals(p.SymbolName, parameterName, StringComparison.Ordinal));
+        }
     }
 
     public static class SymbolTableText

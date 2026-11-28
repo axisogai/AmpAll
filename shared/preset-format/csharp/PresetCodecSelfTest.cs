@@ -37,7 +37,7 @@ public static class PresetCodecSelfTest
         Assert(doc.Name == "Lead the Way", "Preset name from info section");
         var renamed = doc.ReplaceRecord(2, doc.Records[2].WithText("Local Name"));
         Assert(renamed.Name == "Local Name", "Local preset rename");
-        Assert(renamed.Records[2].RawPayload[renamed.Records[3].RawPayload.Length - 1] == 0, "Edited name remains NUL terminated");
+        Assert(renamed.Records[2].RawPayload[renamed.Records[2].RawPayload.Length - 1] == 0, "Edited name remains NUL terminated");
         Assert(doc.Blocks[0].Parameters.Count == 1, "Block parameter view");
         Assert(doc.Records[8].KeyName == "KEY:0x80000004", "Unknown key preservation");
         Assert(doc.ToByteArray().Length == source.Length, "Round-trip length");

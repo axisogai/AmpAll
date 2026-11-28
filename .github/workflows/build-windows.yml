@@ -121,40 +121,7 @@ jobs:
             },
             @{
               Old = '    private static string GetModel(L6PresetDocument preset, string section)'
-              New = @'
-    private void OpenBinaryPreset()
-    {
-        using var presetDialog = new OpenFileDialog
-        {
-            Filter = "Captura binária (*.bin)|*.bin|Todos os arquivos (*.*)|*.*",
-            Title = "Abrir captura de preset ativo"
-        };
-        if (presetDialog.ShowDialog(this) != DialogResult.OK) return;
-
-        using var symbolsDialog = new OpenFileDialog
-        {
-            Filter = "Índice de símbolos (*.txt)|*.txt|Todos os arquivos (*.*)|*.*",
-            Title = "Selecionar índice de símbolos gerado pelo probe"
-        };
-        if (symbolsDialog.ShowDialog(this) != DialogResult.OK) return;
-
-        try
-        {
-            using var editor = new PresetBinaryEditorForm(presetDialog.FileName, symbolsDialog.FileName);
-            editor.ShowDialog(this);
-            AppendLog("[PRESET BIN] Editor local encerrado. Nenhum comando foi enviado ao amplificador.");
-        }
-        catch (Exception ex)
-        {
-            AppendLog("[PRESET BIN ERROR] " + ex.Message);
-            MessageBox.Show("Não foi possível abrir a captura binária:
-" + ex.Message,
-                "Editor de preset binário", MessageBoxButtons.OK, MessageBoxIcon.Error);
-        }
-    }
-
-    private static string GetModel(L6PresetDocument preset, string section)
-'@
+              New = [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String('ICAgIHByaXZhdGUgdm9pZCBPcGVuQmluYXJ5UHJlc2V0KCkKICAgIHsKICAgICAgICB1c2luZyB2YXIgcHJlc2V0RGlhbG9nID0gbmV3IE9wZW5GaWxlRGlhbG9nCiAgICAgICAgewogICAgICAgICAgICBGaWx0ZXIgPSAiQ2FwdHVyYSBiaW7DoXJpYSAoKi5iaW4pfCouYmlufFRvZG9zIG9zIGFycXVpdm9zICgqLiopfCouKiIsCiAgICAgICAgICAgIFRpdGxlID0gIkFicmlyIGNhcHR1cmEgZGUgcHJlc2V0IGF0aXZvIgogICAgICAgIH07CiAgICAgICAgaWYgKHByZXNldERpYWxvZy5TaG93RGlhbG9nKHRoaXMpICE9IERpYWxvZ1Jlc3VsdC5PSykgcmV0dXJuOwoKICAgICAgICB1c2luZyB2YXIgc3ltYm9sc0RpYWxvZyA9IG5ldyBPcGVuRmlsZURpYWxvZwogICAgICAgIHsKICAgICAgICAgICAgRmlsdGVyID0gIsONbmRpY2UgZGUgc8OtbWJvbG9zICgqLnR4dCl8Ki50eHR8VG9kb3Mgb3MgYXJxdWl2b3MgKCouKil8Ki4qIiwKICAgICAgICAgICAgVGl0bGUgPSAiU2VsZWNpb25hciDDrW5kaWNlIGRlIHPDrW1ib2xvcyBnZXJhZG8gcGVsbyBwcm9iZSIKICAgICAgICB9OwogICAgICAgIGlmIChzeW1ib2xzRGlhbG9nLlNob3dEaWFsb2codGhpcykgIT0gRGlhbG9nUmVzdWx0Lk9LKSByZXR1cm47CgogICAgICAgIHRyeQogICAgICAgIHsKICAgICAgICAgICAgdXNpbmcgdmFyIGVkaXRvciA9IG5ldyBQcmVzZXRCaW5hcnlFZGl0b3JGb3JtKHByZXNldERpYWxvZy5GaWxlTmFtZSwgc3ltYm9sc0RpYWxvZy5GaWxlTmFtZSk7CiAgICAgICAgICAgIGVkaXRvci5TaG93RGlhbG9nKHRoaXMpOwogICAgICAgICAgICBBcHBlbmRMb2coIltQUkVTRVQgQklOXSBFZGl0b3IgbG9jYWwgZW5jZXJyYWRvLiBOZW5odW0gY29tYW5kbyBmb2kgZW52aWFkbyBhbyBhbXBsaWZpY2Fkb3IuIik7CiAgICAgICAgfQogICAgICAgIGNhdGNoIChFeGNlcHRpb24gZXgpCiAgICAgICAgewogICAgICAgICAgICBBcHBlbmRMb2coIltQUkVTRVQgQklOIEVSUk9SXSAiICsgZXguTWVzc2FnZSk7CiAgICAgICAgICAgIE1lc3NhZ2VCb3guU2hvdygiTsOjbyBmb2kgcG9zc8OtdmVsIGFicmlyIGEgY2FwdHVyYSBiaW7DoXJpYTpcXG4iICsgZXguTWVzc2FnZSwKICAgICAgICAgICAgICAgICJFZGl0b3IgZGUgcHJlc2V0IGJpbsOhcmlvIiwgTWVzc2FnZUJveEJ1dHRvbnMuT0ssIE1lc3NhZ2VCb3hJY29uLkVycm9yKTsKICAgICAgICB9CiAgICB9CgogICAgcHJpdmF0ZSBzdGF0aWMgc3RyaW5nIEdldE1vZGVsKEw2UHJlc2V0RG9jdW1lbnQgcHJlc2V0LCBzdHJpbmcgc2VjdGlvbik='))
             }
           )
           foreach ($item in $replacements) {

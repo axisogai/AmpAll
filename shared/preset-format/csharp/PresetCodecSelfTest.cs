@@ -7,7 +7,7 @@ public static class PresetCodecSelfTest
 {
     public static string Run()
     {
-        var names = new List<string> { "Gain", "Delay", "GuitarProc", "TapeEcho" };
+        var names = new List<string> { "Gain", "Delay", "GuitarProc", "TapeEcho", "GateEnableState" };
         var bytes = new List<byte>();
         Add(bytes, Int32.MinValue, 2, BitConverter.GetBytes(2));
         Add(bytes, Int32.MinValue + 1, 2, BitConverter.GetBytes(unchecked((int)0x50525350)));
@@ -17,6 +17,7 @@ public static class PresetCodecSelfTest
         Add(bytes, Int32.MinValue + 3, 7, BitConverter.GetBytes(2));
         Add(bytes, Int32.MinValue + 5, 7, BitConverter.GetBytes(3));
         Add(bytes, 1, 3, BitConverter.GetBytes(0.5f));
+        Add(bytes, 4, 1, BitConverter.GetBytes(1));
         Add(bytes, unchecked((int)0x80000004), 0, new byte[0]);
         Add(bytes, Int32.MinValue + 2, 0, new byte[0]);
         bytes.AddRange(new byte[] { 0xAA, 0xBB, 0xCC });
@@ -24,23 +25,29 @@ public static class PresetCodecSelfTest
         byte[] source = bytes.ToArray();
         var doc = PresetDocument.Parse(source, names);
         Assert(!doc.IsComplete, "Unknown tail must be reported as unparsed.");
-        Assert(doc.Records.Count == 10, "Record count");
+        Assert(doc.Records.Count == 11, "Record count");
         Assert(doc.Records[5].KeyName == "BLOCK", "BLOCK marker");
         Assert(doc.Records[5].Int32Value == 2, "BLOCK ID");
         Assert(doc.Records[5].SymbolName == null, "Marker payload is not key symbol");
         Assert(doc.Blocks.Count == 1, "Block view count");
         Assert(doc.Blocks[0].BlockName == "GuitarProc", "Block symbol resolution");
         Assert(doc.Blocks[0].FlowName == "TapeEcho", "Flow symbol resolution");
-        Assert(doc.Blocks[0].Records.Count == 4, "Block view record range");
+        Assert(doc.Blocks[0].Records.Count == 5, "Block view record range");
         Assert(doc.Records[6].KeyName == "FLOW", "FLOW marker");
         Assert(doc.Records[7].SymbolName == "Delay", "Exact symbol mapping");
         Assert(doc.Name == "Lead the Way", "Preset name from info section");
         var renamed = doc.WithName("Local Name");
         Assert(renamed.Name == "Local Name", "Local preset rename");
         Assert(renamed.Records[2].RawPayload[renamed.Records[2].RawPayload.Length - 1] == 0, "Edited name remains NUL terminated");
-        Assert(doc.Blocks[0].Parameters.Count == 1, "Block parameter view");
+        Assert(doc.Blocks[0].Parameters.Count == 2, "Block parameter view");
         Assert(doc.FindParameter("GuitarProc", "Delay") != null, "Block parameter lookup");
-        Assert(doc.Records[8].KeyName == "KEY:0x80000004", "Unknown key preservation");
+        var gate = doc.FindParameter("GuitarProc", "GateEnableState");
+        Assert(gate != null && gate.IsBoolean && gate.BooleanValue, "Boolean parameter typing");
+        var gateOff = doc.ReplaceRecord(8, gate.WithBoolean(false));
+        var gateOffParsed = PresetDocument.Parse(gateOff.ToByteArray(), names);
+        Assert(!gateOffParsed.FindParameter("GuitarProc", "GateEnableState").BooleanValue, "Local Boolean edit");
+        Assert(doc.Records[5].IsEnum, "Enum block marker typing");
+        Assert(doc.Records[9].KeyName == "KEY:0x80000004", "Unknown key preservation");
         Assert(doc.ToByteArray().Length == source.Length, "Round-trip length");
         Assert(Equal(doc.ToByteArray(), source), "Byte-for-byte unchanged round trip");
         Assert(doc.TrailingBytes.Length == 3, "Trailing bytes retained");
@@ -51,7 +58,7 @@ public static class PresetCodecSelfTest
         Assert(editedBytes[editedBytes.Length - 1] == 0xCC, "Tail survives edit");
         var reparsed = PresetDocument.Parse(editedBytes, names);
         Assert(Math.Abs(reparsed.Records[7].SingleValue - 0.75f) < 0.00001f, "Edited float round-trip");
-        Assert(reparsed.Records[8].KeyName == "KEY:0x80000004", "Unknown record survives edit");
+        Assert(reparsed.Records[9].KeyName == "KEY:0x80000004", "Unknown record survives edit");
 
         var index = SymbolTableText.ParseIndex("0000;Gain\r\n0001;Delay\r\n0002;GuitarProc\r\n0003;TapeEcho\r\n");
         Assert(index.Count == 4 && index[3] == "TapeEcho", "Symbol index import");

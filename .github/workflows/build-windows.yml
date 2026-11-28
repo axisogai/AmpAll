@@ -36,6 +36,28 @@ jobs:
           Expand-Archive -LiteralPath "windows/source/AMPLIFiRemoteTest-v1.5.7-net48-source.zip" -DestinationPath $destination -Force
           "PROJECT_PATH=$destination/AMPLIFiRemoteTest/AMPLIFiRemoteTest.csproj" | Out-File -FilePath $env:GITHUB_ENV -Append
 
+      - name: Integrate shared preset codec into Windows project
+        shell: pwsh
+        run: |
+          $sourceRoot = Join-Path $env:RUNNER_TEMP "AmpAll-Windows/AMPLIFiRemoteTest"
+          $coreRoot = Join-Path $sourceRoot "Core"
+          New-Item -ItemType Directory -Force -Path $coreRoot | Out-Null
+          Copy-Item -LiteralPath "shared/preset-format/csharp/PresetRecordCodec.cs" -Destination (Join-Path $coreRoot "PresetRecordCodec.cs") -Force
+          $project = Join-Path $sourceRoot "AMPLIFiRemoteTest.csproj"
+          [xml]$xml = Get-Content -LiteralPath $project
+          $ns = New-Object System.Xml.XmlNamespaceManager($xml.NameTable)
+          $ns.AddNamespace("msb", $xml.DocumentElement.NamespaceURI)
+          $existing = $xml.SelectSingleNode("//msb:Compile[@Include='Core\PresetRecordCodec.cs']", $ns)
+          if (-not $existing) {
+            $group = $xml.CreateElement("ItemGroup", $xml.DocumentElement.NamespaceURI)
+            $compile = $xml.CreateElement("Compile", $xml.DocumentElement.NamespaceURI)
+            $compile.SetAttribute("Include", "Core\PresetRecordCodec.cs")
+            [void]$group.AppendChild($compile)
+            [void]$xml.DocumentElement.AppendChild($group)
+            $xml.Save($project)
+          }
+          Write-Host "Shared preset codec added to Windows application compilation."
+
       - name: Apply AmpAll source overlays
         shell: pwsh
         run: |

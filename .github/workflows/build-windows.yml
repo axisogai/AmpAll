@@ -36,6 +36,26 @@ jobs:
           Expand-Archive -LiteralPath "windows/source/AMPLIFiRemoteTest-v1.5.7-net48-source.zip" -DestinationPath $destination -Force
           "PROJECT_PATH=$destination/AMPLIFiRemoteTest/AMPLIFiRemoteTest.csproj" | Out-File -FilePath $env:GITHUB_ENV -Append
 
+      - name: Prepare Windows source inspection artifact
+        shell: pwsh
+        run: |
+          $sourceRoot = Join-Path $env:RUNNER_TEMP "AmpAll-Windows/AMPLIFiRemoteTest"
+          $inspectionRoot = Join-Path $env:RUNNER_TEMP "AmpAll-Windows-SourceInspection"
+          New-Item -ItemType Directory -Force -Path $inspectionRoot | Out-Null
+          Get-ChildItem -LiteralPath $sourceRoot -Recurse -File |
+            Where-Object { $_.Extension -in @(".cs", ".csproj", ".resx", ".config", ".settings") -or $_.Name -eq "BUILD_STATUS.txt" } |
+            ForEach-Object {
+              $relative = $_.FullName.Substring($sourceRoot.Length).TrimStart("\\")
+              $target = Join-Path $inspectionRoot $relative
+              New-Item -ItemType Directory -Force -Path (Split-Path $target -Parent) | Out-Null
+              Copy-Item -LiteralPath $_.FullName -Destination $target -Force
+            }
+          Get-ChildItem -LiteralPath $inspectionRoot -Recurse -File |
+            Select-Object FullName, Length |
+            Format-Table -AutoSize |
+            Out-String |
+            Set-Content -LiteralPath (Join-Path $inspectionRoot "SOURCE_INVENTORY.txt")
+
       - name: Integrate shared preset codec into Windows project
         shell: pwsh
         run: |
@@ -130,6 +150,11 @@ jobs:
               throw "Required diagnostic script missing from artifact: $required"
             }
           }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ampall-windows-source-inspection
+          path: ${{ runner.temp }}/AmpAll-Windows-SourceInspection/**
 
       - uses: actions/upload-artifact@v4
         with:

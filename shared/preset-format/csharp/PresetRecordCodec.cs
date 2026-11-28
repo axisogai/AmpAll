@@ -89,7 +89,7 @@ namespace AmpAll.PresetFormat
         public PresetRecord WithText(string value)
         {
             Ensure(HasText, "Only text records can be edited this way.");
-            byte[] text = Encoding.ASCII.GetBytes(value ?? String.Empty);
+            byte[] text = Encoding.ASCII.GetBytes((value ?? String.Empty) + '\\0');
             byte[] payload = new byte[text.Length];
             Buffer.BlockCopy(text, 0, payload, 0, text.Length);
             return new PresetRecord(Key, Type, payload, Offset, 0) { SymbolName = SymbolName };
@@ -130,9 +130,10 @@ namespace AmpAll.PresetFormat
         public int StartRecordIndex { get; private set; }
         public int EndRecordIndexExclusive { get; private set; }
         public IList<PresetRecord> Records { get; private set; }
+        public IList<PresetRecord> Parameters { get; private set; }
 
         internal PresetBlock(int blockId, string blockName, int flowId, string flowName,
-            int start, int end, IList<PresetRecord> records)
+            int start, int end, IList<PresetRecord> records, IList<PresetRecord> parameters)
         {
             BlockSymbolId = blockId;
             BlockName = blockName;
@@ -141,6 +142,7 @@ namespace AmpAll.PresetFormat
             StartRecordIndex = start;
             EndRecordIndexExclusive = end;
             Records = records;
+            Parameters = parameters;
         }
     }
 
@@ -216,22 +218,31 @@ namespace AmpAll.PresetFormat
         private IList<PresetBlock> BuildBlockViews()
         {
             var blocks = new List<PresetBlock>();
-            int start = -1, blockId = -1, flowId = -1;
+            int section = 0, start = -1, blockId = -1, flowId = -1;
             string blockName = null, flowName = null;
             for (int i = 0; i <= _records.Count; i++)
             {
-                bool end = i == _records.Count ||
-                    _records[i].Key == Int32.MinValue + 2 ||
-                    _records[i].Key == Int32.MinValue + 3;
-                if (start >= 0 && end)
+                bool atEnd = i == _records.Count;
+                var current = atEnd ? null : _records[i];
+                bool closesBlock = atEnd ||
+                    (current.Key == Int32.MinValue + 2) ||
+                    (current.Key == Int32.MinValue && current.Int32Value != 1) ||
+                    (current.Key == Int32.MinValue + 3 && section == 1);
+                if (start >= 0 && closesBlock)
                 {
                     var slice = _records.Skip(start).Take(i - start).ToList().AsReadOnly();
-                    blocks.Add(new PresetBlock(blockId, blockName, flowId, flowName, start, i, slice));
+                    var parameters = slice.Where(x => x.Key >= 0).ToList().AsReadOnly();
+                    blocks.Add(new PresetBlock(blockId, blockName, flowId, flowName,
+                        start, i, slice, parameters));
                     start = -1;
                 }
-                if (i == _records.Count) break;
-                var current = _records[i];
-                if (current.Key == Int32.MinValue + 3)
+                if (atEnd) break;
+
+                if (current.Key == Int32.MinValue)
+                {
+                    section = current.HasInt32 ? current.Int32Value : 0;
+                }
+                else if (current.Key == Int32.MinValue + 3 && section == 1)
                 {
                     start = i;
                     blockId = current.HasInt32 ? current.Int32Value : -1;
@@ -292,7 +303,7 @@ namespace AmpAll.PresetFormat
             }
         }
 
-        public IEnumerable<PresetRecord> FindSymbol(string exactName)
+        public string Name\n        {\n            get { var first = _records.FirstOrDefault(x => x.HasText); return first == null ? String.Empty : first.TextValue; }\n        }\n\n        public IEnumerable<PresetRecord> FindSymbol(string exactName)
         {
             return _records.Where(r => String.Equals(r.SymbolName, exactName, StringComparison.Ordinal));
         }

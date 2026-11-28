@@ -30,6 +30,8 @@ namespace AMPLIFiRemoteTest
         private PresetDocument _document;
         private string _sourcePath;
         private bool _loading;
+        private bool _canEdit;
+        private readonly Button _saveButton = new Button { Text = "Salvar como novo arquivo...", AutoSize = true };
 
         public PresetBinaryEditorForm(string presetPath, string symbolIndexPath)
         {
@@ -45,7 +47,7 @@ namespace AMPLIFiRemoteTest
             header.Controls.Add(new Label { Text = "Nome do preset:", AutoSize = true, Anchor = AnchorStyles.Left }, 0, 0);
             header.Controls.Add(_name, 1, 0);
             var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = false };
-            var save = new Button { Text = "Salvar como novo arquivo...", AutoSize = true };
+            var save = _saveButton;
             var close = new Button { Text = "Fechar", AutoSize = true };
             buttons.Controls.Add(save);
             buttons.Controls.Add(close);
@@ -76,16 +78,23 @@ namespace AMPLIFiRemoteTest
         {
             _document = PresetFileStore.Load(presetPath, symbolIndexPath);
             _sourcePath = presetPath;
-            if (!_document.IsComplete)
-                throw new InvalidDataException("O arquivo possui registros incompletos ou desconhecidos. A edição foi bloqueada para evitar perda de dados.");
-
+            _canEdit = _document.IsComplete;
             _loading = true;
             _name.Text = _document.Name;
+            _name.ReadOnly = !_canEdit;
             _loading = false;
+            _saveButton.Enabled = _canEdit;
             PopulateGrid();
+            byte[] tail = _document.TrailingBytes;
+            string tailHex = BitConverter.ToString(tail.Take(16).ToArray()).Replace("-", " ");
             _status.Text = String.Format(CultureInfo.InvariantCulture,
-                "Arquivo: {0} | Registros: {1} | Blocos: {2} | Bytes finais preservados: {3} | Alterações somente locais.",
-                Path.GetFileName(presetPath), _document.Records.Count, _document.Blocks.Count, _document.TrailingBytes.Length);
+                "Arquivo: {0} | Índice: {1} | Registros: {2} | Offset analisado: {3}/{4} | Bytes restantes: {5} [{6}] | Blocos: {7} | {8}",
+                Path.GetFullPath(presetPath), Path.GetFullPath(symbolIndexPath), _document.Records.Count,
+                _document.ParsedLength, _document.OriginalBytes.Length, tail.Length, tailHex,
+                _document.Blocks.Count, _canEdit ? "EDIÇÃO LOCAL HABILITADA" : "SOMENTE LEITURA: estrutura incompleta; edição e salvamento bloqueados.");
+            if (!_canEdit)
+                MessageBox.Show(this, _status.Text + "\n\nO conteúdo reconhecido permanece visível, mas não será alterado.",
+                    "Diagnóstico de leitura — AmpAll", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
 
         private void PopulateGrid()
@@ -106,7 +115,7 @@ namespace AMPLIFiRemoteTest
                 string parameter = record.SymbolName ?? ("SYM #" + record.Key.ToString(CultureInfo.InvariantCulture));
                 string value = FormatValue(record);
                 int row = _grid.Rows.Add(i, blockName, flowName, parameter, record.Type.ToString(CultureInfo.InvariantCulture), value);
-                _grid.Rows[row].Cells["Value"].ReadOnly = !(record.IsBoolean || record.IsInteger || record.HasSingle || record.IsEnum || record.HasText);
+                _grid.Rows[row].Cells["Value"].ReadOnly = !_canEdit || !(record.IsBoolean || record.IsInteger || record.HasSingle || record.IsEnum || record.HasText);
                 if (_grid.Rows[row].Cells["Value"].ReadOnly)
                     _grid.Rows[row].Cells["Value"].ToolTipText = "Tipo ainda não suportado para edição; conteúdo bruto será preservado.";
             }
@@ -123,7 +132,7 @@ namespace AMPLIFiRemoteTest
 
         private void GridCellEndEdit(object sender, DataGridViewCellEventArgs e)
         {
-            if (e.RowIndex < 0 || _grid.Columns[e.ColumnIndex].Name != "Value") return;
+            if (!_canEdit || e.RowIndex < 0 || _grid.Columns[e.ColumnIndex].Name != "Value") return;
             try
             {
                 int recordIndex = Convert.ToInt32(_grid.Rows[e.RowIndex].Cells["RecordIndex"].Value, CultureInfo.InvariantCulture);
@@ -175,6 +184,12 @@ namespace AMPLIFiRemoteTest
 
         private void SaveAsNewFile()
         {
+            if (!_canEdit)
+            {
+                MessageBox.Show(this, "Salvamento bloqueado: o arquivo não foi completamente analisado. Consulte o diagnóstico de leitura.",
+                    "Somente leitura", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
             try
             {
                 PresetDocument output = _document;

@@ -59,3 +59,5 @@ The snippet is illustrative: callers must determine the record index explicitly 
 ## Windows local binary editor
 
 The Windows build adds an **Editor preset binário** entry point for a captured active-preset .bin plus the matching symbol index .txt exported by the read-only probe. It displays the decoded DSP blocks and symbol parameters, permits edits only for supported fixed-width/text record types, and saves through PresetFileStore.SaveNewFile to a new local path. Unknown records and trailing bytes remain untouched. This editor has no transport dependency and does not send changes to the amplifier.
+
+Build integration note: UI launcher patch uses UTF-8 base64 expansion in the Windows workflow to avoid PowerShell here-string parsing differences.

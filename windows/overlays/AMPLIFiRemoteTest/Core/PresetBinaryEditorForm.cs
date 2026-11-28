@@ -92,10 +92,14 @@ namespace AMPLIFiRemoteTest
         {
             _grid.Rows.Clear();
             var blocks = _document.Blocks;
+            int presetNameRecord = -1;
+            for (int n = 0; n < _document.Records.Count; n++)
+                if (_document.Records[n].HasText) { presetNameRecord = n; break; }
+
             for (int i = 0; i < _document.Records.Count; i++)
             {
                 var record = _document.Records[i];
-                if (record.Key < 0) continue;
+                if (record.Key < 0 || i == presetNameRecord) continue;
                 PresetBlock owner = blocks.FirstOrDefault(b => i >= b.StartRecordIndex && i < b.EndRecordIndexExclusive);
                 string blockName = owner == null ? "Geral" : (owner.BlockName ?? ("BLOCK #" + owner.BlockSymbolId));
                 string flowName = owner == null ? "" : (owner.FlowName ?? (owner.FlowSymbolId >= 0 ? "FLOW #" + owner.FlowSymbolId : ""));

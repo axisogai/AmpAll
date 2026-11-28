@@ -5,12 +5,15 @@ This is the first shared-runtime implementation of the AMPLIFi active-preset rec
 ## Current capabilities
 
 - Parses the confirmed 6-byte record header: signed 32-bit key + unsigned 16-bit type, little-endian.
-- Supports observed payload encodings: no payload (type 0), fixed 4-byte values (types 1, 2, 3 and 7), and length-prefixed ASCII (type 4).
+- Supports observed payload encodings: no payload (type 0), 4-byte Boolean (type 1), integer (type 2), IEEE-754 Single (type 3), enum/symbol ID (type 7), and length-prefixed ASCII (type 4).
 - Resolves non-negative keys against the exact ordered symbol-name list supplied by the caller.
 - Identifies reserved structural keys: SECTION, MAGIC, SECTION_END, BLOCK, FLOW and PARAM_COUNT.
 - Retains each record's original key, type, payload, offset and order.
 - Retains an unparsed tail if an unknown type, malformed length or truncated record is encountered.
-- Supports local replacement of fixed-width Int32 and Single values and text values.
+- Supports local replacement of Boolean, integer/enum, Single and NUL-terminated text values.
+- Exposes a read-only DSP block view with resolved BLOCK/FLOW names and named parameter lookup.
+- Separates the preset-info section from the DSP section when grouping blocks.
+- Supports local preset renaming without changing the source file.
 - Re-encodes edited records while preserving unknown records and the unparsed tail. An unchanged parse returns the original byte array exactly.
 - Imports the exported `NNNN;SymbolName` symbol index without normalizing spelling.
 
@@ -50,4 +53,4 @@ The snippet is illustrative: callers must determine the record index explicitly 
 
 ## Self-test
 
-`PresetCodecSelfTest.Run()` covers symbol mapping, marker identification, unknown-key preservation, tail retention, exact unchanged round-trip, a local float edit and symbol-index import. Windows CI compiles and executes it using Windows PowerShell `Add-Type`.
+`PresetCodecSelfTest.Run()` covers symbol mapping, marker identification, unknown-key preservation, tail retention, exact unchanged round-trip, a local float edit and symbol-index import. Windows CI compiles and executes it using Windows PowerShell `Add-Type`, and the build workflow also injects `PresetRecordCodec.cs` into the Windows application's .NET Framework project so the codec is compiled into the application assembly.

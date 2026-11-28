@@ -94,6 +94,7 @@ jobs:
         run: |
           Add-Type -Path @(
             "shared/preset-format/csharp/PresetRecordCodec.cs",
+            "shared/preset-format/csharp/PresetFileStore.cs",
             "shared/preset-format/csharp/PresetCodecSelfTest.cs"
           )
           [PresetCodecSelfTest]::Run()

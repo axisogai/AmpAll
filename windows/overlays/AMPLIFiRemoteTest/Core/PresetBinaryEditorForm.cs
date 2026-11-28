@@ -1,9 +1,11 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Windows.Forms;
+using System.Web.Script.Serialization;
 using AmpAll.PresetFormat;
 
 namespace AMPLIFiRemoteTest
@@ -32,6 +34,7 @@ namespace AMPLIFiRemoteTest
         private bool _loading;
         private bool _canEdit;
         private readonly Button _saveButton = new Button { Text = "Salvar como novo arquivo...", AutoSize = true };
+        private readonly Button _registryButton = new Button { Text = "Catálogo de efeitos JSON...", AutoSize = true };
 
         public PresetBinaryEditorForm(string presetPath, string symbolIndexPath)
         {
@@ -50,6 +53,7 @@ namespace AMPLIFiRemoteTest
             var save = _saveButton;
             var close = new Button { Text = "Fechar", AutoSize = true };
             buttons.Controls.Add(save);
+            buttons.Controls.Add(_registryButton);
             buttons.Controls.Add(close);
             header.Controls.Add(buttons, 1, 1);
             header.Controls.Add(new Label { Text = "Somente local:", AutoSize = true, ForeColor = System.Drawing.Color.DarkGreen, Anchor = AnchorStyles.Left }, 0, 1);
@@ -67,6 +71,7 @@ namespace AMPLIFiRemoteTest
             _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Value", HeaderText = "Valor", FillWeight = 110 });
 
             save.Click += (_, _) => SaveAsNewFile();
+            _registryButton.Click += (_, _) => OpenEffectRegistry();
             close.Click += (_, _) => Close();
             _name.TextChanged += (_, _) => { if (!_loading) _status.Text = "Nome alterado em memória. Salve como um novo arquivo para persistir."; };
             _grid.CellEndEdit += GridCellEndEdit;
@@ -182,6 +187,34 @@ namespace AMPLIFiRemoteTest
             }
         }
 
+
+        private void OpenEffectRegistry()
+        {
+            using (var dialog = new OpenFileDialog
+            {
+                Title = "Abrir catálogo AmpAll Effect Registry",
+                Filter = "Catálogo JSON (*.json)|*.json|Todos os arquivos (*.*)|*.*"
+            })
+            {
+                if (dialog.ShowDialog(this) != DialogResult.OK) return;
+                try
+                {
+                    var serializer = new JavaScriptSerializer();
+                    serializer.MaxJsonLength = Int32.MaxValue;
+                    object root = serializer.DeserializeObject(File.ReadAllText(dialog.FileName));
+                    var registry = root as Dictionary<string, object>;
+                    if (registry == null) throw new FormatException("A raiz do JSON deve ser um objeto.");
+                    EffectRegistryViewerForm.ShowRegistry(this, registry, _document, dialog.FileName);
+                    _status.Text = "Catálogo consultado localmente: " + dialog.FileName + ". Nenhum dado foi enviado ao amplificador.";
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(this, "Não foi possível carregar o catálogo.\n\n" + ex.Message,
+                        "Catálogo de efeitos", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+            }
+        }
+
         private void SaveAsNewFile()
         {
             if (!_canEdit)
@@ -220,6 +253,121 @@ namespace AMPLIFiRemoteTest
             {
                 MessageBox.Show(this, ex.Message, "Erro ao salvar", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
+        }
+    }
+
+    /// <summary>
+    /// Read-only viewer for an externally generated effect registry. Matching is
+    /// deliberately strict: block + effect/flow + parameter key + record type.
+    /// The registry never changes preset bytes or communicates with the amplifier.
+    /// </summary>
+    internal sealed class EffectRegistryViewerForm : Form
+    {
+        private readonly DataGridView _grid = new DataGridView
+        {
+            Dock = DockStyle.Fill, AllowUserToAddRows = false, AllowUserToDeleteRows = false,
+            ReadOnly = true, AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
+            SelectionMode = DataGridViewSelectionMode.FullRowSelect, MultiSelect = false,
+            RowHeadersVisible = false
+        };
+
+        private EffectRegistryViewerForm()
+        {
+            Text = "AmpAll — Catálogo de efeitos (somente leitura)";
+            Width = 1120; Height = 680; MinimumSize = new System.Drawing.Size(850, 480);
+            StartPosition = FormStartPosition.CenterParent;
+            var footer = new Label { Dock = DockStyle.Bottom, Height = 48, Padding = new Padding(8),
+                AutoSize = false, Text = "Associação observacional por bloco, efeito, chave e tipo. Sem inferência de faixa, unidade ou opções de enum." };
+            Controls.Add(_grid); Controls.Add(footer);
+            _grid.Columns.Add("Block", "Bloco");
+            _grid.Columns.Add("Effect", "Efeito / Flow");
+            _grid.Columns.Add("Parameter", "Parâmetro");
+            _grid.Columns.Add("Key", "Chave");
+            _grid.Columns.Add("Type", "Tipo");
+            _grid.Columns.Add("Observed", "Presets observados");
+            _grid.Columns.Add("Match", "Correspondência no preset aberto");
+        }
+
+        public static void ShowRegistry(IWin32Window owner, Dictionary<string, object> registry,
+            PresetDocument document, string path)
+        {
+            object rawProfiles;
+            if (!registry.TryGetValue("Profiles", out rawProfiles) || !(rawProfiles is ArrayList))
+                throw new FormatException("O campo Profiles deve ser uma lista.");
+            var profiles = (ArrayList)rawProfiles;
+            int declaredProfiles = ReadInt(registry, "ProfileCount");
+            int declaredParameters = ReadInt(registry, "ParameterCount");
+            if (profiles.Count != declaredProfiles)
+                throw new FormatException("ProfileCount não corresponde à quantidade de perfis.");
+
+            var form = new EffectRegistryViewerForm();
+            int total = 0;
+            foreach (object rawProfile in profiles)
+            {
+                var profile = rawProfile as Dictionary<string, object>;
+                if (profile == null) throw new FormatException("Perfil inválido no catálogo.");
+                string block = ReadString(profile, "Block");
+                string effect = ReadString(profile, "Effect");
+                object rawParameters;
+                if (!profile.TryGetValue("Parameters", out rawParameters) || !(rawParameters is ArrayList))
+                    throw new FormatException("Parameters deve ser uma lista em " + block + "/" + effect + ".");
+                var parameters = (ArrayList)rawParameters;
+                if (parameters.Count != ReadInt(profile, "ParameterCount"))
+                    throw new FormatException("ParameterCount inválido em " + block + "/" + effect + ".");
+                string observed = ReadStringList(profile, "ObservedIn");
+                PresetBlock activeBlock = document == null ? null : document.Blocks.FirstOrDefault(b =>
+                    String.Equals(b.BlockName, block, StringComparison.Ordinal) &&
+                    String.Equals(b.FlowName, effect, StringComparison.Ordinal));
+
+                foreach (object rawParameter in parameters)
+                {
+                    var parameter = rawParameter as Dictionary<string, object>;
+                    if (parameter == null) throw new FormatException("Parâmetro inválido em " + block + "/" + effect + ".");
+                    int key = ReadInt(parameter, "Key");
+                    int type = ReadInt(parameter, "Type");
+                    string symbol = ReadString(parameter, "SymbolName");
+                    bool found = activeBlock != null && activeBlock.Parameters.Any(p =>
+                        p.Key == key && p.Type == type &&
+                        String.Equals(p.SymbolName, symbol, StringComparison.Ordinal));
+                    int row = form._grid.Rows.Add(block, effect, symbol, key, type, observed,
+                        activeBlock == null ? "Perfil não está no preset aberto" : (found ? "Encontrado" : "Não encontrado (chave/tipo/nome)"));
+                    if (activeBlock != null && found)
+                        form._grid.Rows[row].DefaultCellStyle.ForeColor = System.Drawing.Color.DarkGreen;
+                    total++;
+                }
+            }
+            if (total != declaredParameters)
+                throw new FormatException("ParameterCount global não corresponde à soma dos parâmetros.");
+            form.Text = String.Format(CultureInfo.InvariantCulture,
+                "AmpAll — {0} perfis / {1} parâmetros | {2}", declaredProfiles, total, Path.GetFileName(path));
+            form.ShowDialog(owner);
+        }
+
+        private static int ReadInt(Dictionary<string, object> item, string key)
+        {
+            object value; int result;
+            if (!item.TryGetValue(key, out value) ||
+                !Int32.TryParse(Convert.ToString(value, CultureInfo.InvariantCulture), NumberStyles.Integer,
+                    CultureInfo.InvariantCulture, out result))
+                throw new FormatException("Campo inteiro ausente ou inválido: " + key);
+            return result;
+        }
+
+        private static string ReadString(Dictionary<string, object> item, string key)
+        {
+            object value;
+            if (!item.TryGetValue(key, out value) || value == null)
+                throw new FormatException("Campo textual ausente: " + key);
+            return Convert.ToString(value, CultureInfo.InvariantCulture);
+        }
+
+        private static string ReadStringList(Dictionary<string, object> item, string key)
+        {
+            object value;
+            if (!item.TryGetValue(key, out value) || !(value is ArrayList))
+                throw new FormatException("Lista ausente ou inválida: " + key);
+            return String.Join("; ", ((ArrayList)value).Cast<object>()
+                .Select(x => Convert.ToString(x, CultureInfo.InvariantCulture)).ToArray());
         }
     }
 }

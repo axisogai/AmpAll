@@ -26,6 +26,10 @@ public static class PresetCodecSelfTest
         Assert(doc.Records[2].KeyName == "BLOCK", "BLOCK marker");
         Assert(doc.Records[2].Int32Value == 2, "BLOCK ID");
         Assert(doc.Records[2].SymbolName == null, "Marker payload is not key symbol");
+        Assert(doc.Blocks.Count == 1, "Block view count");
+        Assert(doc.Blocks[0].BlockName == "GuitarProc", "Block symbol resolution");
+        Assert(doc.Blocks[0].FlowName == "TapeEcho", "Flow symbol resolution");
+        Assert(doc.Blocks[0].Records.Count == 5, "Block view record range");
         Assert(doc.Records[4].KeyName == "FLOW", "FLOW marker");
         Assert(doc.Records[5].SymbolName == "Delay", "Exact symbol mapping");
         Assert(doc.Records[6].KeyName == "KEY:0x80000004", "Unknown key preservation");

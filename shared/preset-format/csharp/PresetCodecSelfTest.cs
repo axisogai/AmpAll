@@ -12,7 +12,7 @@ public static class PresetCodecSelfTest
         Add(bytes, Int32.MinValue, 2, BitConverter.GetBytes(1));
         Add(bytes, Int32.MinValue + 1, 2, BitConverter.GetBytes(unchecked((int)0x50525350)));
         Add(bytes, Int32.MinValue + 3, 7, BitConverter.GetBytes(2));
-        Add(bytes, 0, 4, Encoding.ASCII.GetBytes("Lead the Way\\0"));
+        Add(bytes, 0, 4, Encoding.ASCII.GetBytes("Lead the Way\0"));
         Add(bytes, Int32.MinValue + 5, 7, BitConverter.GetBytes(3));
         Add(bytes, 1, 3, BitConverter.GetBytes(0.5f));
         Add(bytes, unchecked((int)0x80000004), 0, new byte[0]);

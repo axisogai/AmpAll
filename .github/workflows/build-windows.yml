@@ -104,6 +104,67 @@ jobs:
             throw "The synchronized RSMC state-machine overlay was not applied."
           }
 
+          $mainForm = Join-Path $sourceRoot "MainForm.cs"
+          $main = Get-Content -LiteralPath $mainForm -Raw
+          $replacements = @(
+            @{
+              Old = '    private readonly Button _openPreset = new() { Text = "Abrir preset .l6p", AutoSize = true };'
+              New = '    private readonly Button _openPreset = new() { Text = "Abrir preset .l6p", AutoSize = true };' + "`r`n" + '    private readonly Button _openBinaryPreset = new() { Text = "Editor preset binário", AutoSize = true };'
+            },
+            @{
+              Old = '        top.Controls.Add(_openPreset);'
+              New = '        top.Controls.Add(_openPreset);' + "`r`n" + '        top.Controls.Add(_openBinaryPreset);'
+            },
+            @{
+              Old = '        _openPreset.Click += (_, _) => OpenPreset();'
+              New = '        _openPreset.Click += (_, _) => OpenPreset();' + "`r`n" + '        _openBinaryPreset.Click += (_, _) => OpenBinaryPreset();'
+            },
+            @{
+              Old = '    private static string GetModel(L6PresetDocument preset, string section)'
+              New = @'
+    private void OpenBinaryPreset()
+    {
+        using var presetDialog = new OpenFileDialog
+        {
+            Filter = "Captura binária (*.bin)|*.bin|Todos os arquivos (*.*)|*.*",
+            Title = "Abrir captura de preset ativo"
+        };
+        if (presetDialog.ShowDialog(this) != DialogResult.OK) return;
+
+        using var symbolsDialog = new OpenFileDialog
+        {
+            Filter = "Índice de símbolos (*.txt)|*.txt|Todos os arquivos (*.*)|*.*",
+            Title = "Selecionar índice de símbolos gerado pelo probe"
+        };
+        if (symbolsDialog.ShowDialog(this) != DialogResult.OK) return;
+
+        try
+        {
+            using var editor = new PresetBinaryEditorForm(presetDialog.FileName, symbolsDialog.FileName);
+            editor.ShowDialog(this);
+            AppendLog("[PRESET BIN] Editor local encerrado. Nenhum comando foi enviado ao amplificador.");
+        }
+        catch (Exception ex)
+        {
+            AppendLog("[PRESET BIN ERROR] " + ex.Message);
+            MessageBox.Show("Não foi possível abrir a captura binária:
+" + ex.Message,
+                "Editor de preset binário", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    private static string GetModel(L6PresetDocument preset, string section)
+'@
+            }
+          )
+          foreach ($item in $replacements) {
+            if (-not $main.Contains($item.Old)) { throw "MainForm integration anchor missing: $($item.Old)" }
+            $main = $main.Replace($item.Old, $item.New)
+          }
+          Set-Content -LiteralPath $mainForm -Value $main -Encoding UTF8
+          Write-Host "Integrated local binary preset editor launch button into MainForm."
+
+
       - name: Self-test read-only Editor probe
         shell: powershell
         run: |

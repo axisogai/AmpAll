@@ -16,7 +16,8 @@ namespace AmpAll.PresetFormat
     {
         public int Key { get; private set; }
         public ushort Type { get; private set; }
-        public byte[] RawPayload { get; private set; }
+        private readonly byte[] _rawPayload;
+        public byte[] RawPayload { get { return (byte[])_rawPayload.Clone(); } }
         public int Offset { get; private set; }
         public int EncodedLength { get; private set; }
         public string SymbolName { get; internal set; }
@@ -25,7 +26,7 @@ namespace AmpAll.PresetFormat
         {
             Key = key;
             Type = type;
-            RawPayload = (byte[])payload.Clone();
+            _rawPayload = (byte[])payload.Clone();
             Offset = offset;
             EncodedLength = encodedLength;
         }
@@ -114,22 +115,55 @@ namespace AmpAll.PresetFormat
         }
     }
 
+
+    /// <summary>
+    /// Read-only structural view. A block begins at a BLOCK marker and ends
+    /// immediately before the next BLOCK marker or SECTION_END marker.
+    /// This grouping is observational only; it does not imply write semantics.
+    /// </summary>
+    public sealed class PresetBlock
+    {
+        public int BlockSymbolId { get; private set; }
+        public string BlockName { get; private set; }
+        public int FlowSymbolId { get; private set; }
+        public string FlowName { get; private set; }
+        public int StartRecordIndex { get; private set; }
+        public int EndRecordIndexExclusive { get; private set; }
+        public IList<PresetRecord> Records { get; private set; }
+
+        internal PresetBlock(int blockId, string blockName, int flowId, string flowName,
+            int start, int end, IList<PresetRecord> records)
+        {
+            BlockSymbolId = blockId;
+            BlockName = blockName;
+            FlowSymbolId = flowId;
+            FlowName = flowName;
+            StartRecordIndex = start;
+            EndRecordIndexExclusive = end;
+            Records = records;
+        }
+    }
+
     public sealed class PresetDocument
     {
         private readonly List<PresetRecord> _records;
         private readonly byte[] _trailingBytes;
+        private readonly IList<string> _symbolNames;
 
         public IList<PresetRecord> Records { get { return _records.AsReadOnly(); } }
-        public byte[] OriginalBytes { get; private set; }
+        public IList<PresetBlock> Blocks { get { return BuildBlockViews(); } }
+        private readonly byte[] _originalBytes;
+        public byte[] OriginalBytes { get { return (byte[])_originalBytes.Clone(); } }
         public byte[] TrailingBytes { get { return (byte[])_trailingBytes.Clone(); } }
         public bool IsComplete { get; private set; }
         public int ParsedLength { get; private set; }
 
-        private PresetDocument(byte[] original, List<PresetRecord> records, byte[] trailing, bool complete, int parsedLength)
+        private PresetDocument(byte[] original, List<PresetRecord> records, byte[] trailing, bool complete, int parsedLength, IList<string> symbolNames)
         {
-            OriginalBytes = (byte[])original.Clone();
+            _originalBytes = (byte[])original.Clone();
             _records = records;
             _trailingBytes = (byte[])trailing.Clone();
+            _symbolNames = symbolNames == null ? null : new List<string>(symbolNames).AsReadOnly();
             IsComplete = complete;
             ParsedLength = parsedLength;
         }
@@ -175,7 +209,48 @@ namespace AmpAll.PresetFormat
 
             var trailing = new byte[bytes.Length - offset];
             if (trailing.Length > 0) Buffer.BlockCopy(bytes, offset, trailing, 0, trailing.Length);
-            return new PresetDocument(bytes, records, trailing, complete && offset == bytes.Length, offset);
+            return new PresetDocument(bytes, records, trailing, complete && offset == bytes.Length, offset, symbolNames);
+        }
+
+
+        private IList<PresetBlock> BuildBlockViews()
+        {
+            var blocks = new List<PresetBlock>();
+            int start = -1, blockId = -1, flowId = -1;
+            string blockName = null, flowName = null;
+            for (int i = 0; i <= _records.Count; i++)
+            {
+                bool end = i == _records.Count ||
+                    _records[i].Key == Int32.MinValue + 2 ||
+                    _records[i].Key == Int32.MinValue + 3;
+                if (start >= 0 && end)
+                {
+                    var slice = _records.Skip(start).Take(i - start).ToList().AsReadOnly();
+                    blocks.Add(new PresetBlock(blockId, blockName, flowId, flowName, start, i, slice));
+                    start = -1;
+                }
+                if (i == _records.Count) break;
+                var current = _records[i];
+                if (current.Key == Int32.MinValue + 3)
+                {
+                    start = i;
+                    blockId = current.HasInt32 ? current.Int32Value : -1;
+                    blockName = ResolveMarkerName(blockId);
+                    flowId = -1;
+                    flowName = null;
+                }
+                else if (start >= 0 && current.Key == Int32.MinValue + 5)
+                {
+                    flowId = current.HasInt32 ? current.Int32Value : -1;
+                    flowName = ResolveMarkerName(flowId);
+                }
+            }
+            return blocks.AsReadOnly();
+        }
+
+        private string ResolveMarkerName(int id)
+        {
+            return id >= 0 && _symbolNames != null && id < _symbolNames.Count ? _symbolNames[id] : null;
         }
 
         public PresetDocument ReplaceRecord(int index, PresetRecord replacement)
@@ -183,7 +258,7 @@ namespace AmpAll.PresetFormat
             if (replacement == null) throw new ArgumentNullException("replacement");
             var copy = new List<PresetRecord>(_records);
             copy[index] = replacement;
-            return new PresetDocument(OriginalBytes, copy, _trailingBytes, IsComplete, ParsedLength);
+            return new PresetDocument(_originalBytes, copy, _trailingBytes, IsComplete, ParsedLength, _symbolNames);
         }
 
         /// <summary>Returns original bytes exactly when no edits occurred; after edits, re-encodes parsed records and appends untouched tail.</summary>
@@ -196,11 +271,11 @@ namespace AmpAll.PresetFormat
                 {
                     foreach (var record in _records) check.Write(record.ToBytes(), 0, record.ToBytes().Length);
                     byte[] rebuilt = check.ToArray();
-                    if (rebuilt.Length == ParsedLength && OriginalBytes.Length == rebuilt.Length + _trailingBytes.Length)
+                    if (rebuilt.Length == ParsedLength && _originalBytes.Length == rebuilt.Length + _trailingBytes.Length)
                     {
                         bool equal = true;
-                        for (int i = 0; i < rebuilt.Length; i++) if (rebuilt[i] != OriginalBytes[i]) { equal = false; break; }
-                        if (equal) return (byte[])OriginalBytes.Clone();
+                        for (int i = 0; i < rebuilt.Length; i++) if (rebuilt[i] != _originalBytes[i]) { equal = false; break; }
+                        if (equal) return (byte[])_originalBytes.Clone();
                     }
                 }
             }

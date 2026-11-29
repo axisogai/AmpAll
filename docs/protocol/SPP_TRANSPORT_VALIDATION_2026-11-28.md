@@ -65,3 +65,31 @@ At shutdown, IAP STOP was transmitted and the serial port was closed. One RX/fra
 Keep physical-amplifier interactions read-only. Do not send preset write/load/save/rename commands, do not query preset slots 0–99, and do not use GET_PRESET_FILE_SIZE. The already validated active-preset read path (`GET_PRESET_FILE`, index `-1`) remains the only preset retrieval path established by prior evidence.
 
 Any future protocol work must first define and independently test a specific, read-only application-layer exchange, including request framing, response parsing, sequence/window handling, timeout behavior, and captured evidence. The SPP smoke-test PASS must not be treated as authorization to write to the amplifier.
+
+## Offline regression and Windows build follow-up — 2026-11-29
+
+The RSMC Python test suite was expanded with:
+
+- The exact captured AMPLIFi empty control-frame fixture `55 55 00 00 00 08 00 00 00 00 03 6B`, including its zero payload-CRC field.
+- Exhaustive two-chunk split positions for representative zero-, one-, medium-, and 228-byte payload frames.
+- A check that incomplete prefixes do not emit a frame before the remaining bytes arrive.
+
+The Windows workflow now installs Python 3 and runs both `tools/test_rsmc.py` and `tools/test_bsp.py` before compiling the .NET Framework application. Changes to `tools/*.py` also trigger the Windows workflow.
+
+**GitHub Actions result:** [Build Windows run 46213465213](https://github.com/axisogai/AmpAll/actions/runs/46213465213) — completed / success on branch `integration/import-source-baselines`, head commit `c51ecc8ad007b1bbc1b0a604c1e329bafe0c5212`.
+
+Successful steps included the read-only probe self-test, offline RSMC/BSP tests, preset codec self-test, .NET Framework 4.8 build, and both artifact uploads.
+
+### Build artifacts
+
+| Artifact | Size | SHA-256 digest |
+|---|---:|---|
+| `ampall-windows-net48-release` | 596,728 bytes | `bc7651cb0a122dc0d93797f2e168494b50420732fcf0f3eb2bccba57dedaef40` |
+| `ampall-windows-source-inspection` | 20,523 bytes | `361731298e2b9acb9f117720b0d6e87a8af70f6b1e7fd057bf4de1bb078e9134` |
+
+Downloads:
+- [Windows .NET Framework 4.8 Release artifact](https://github.com/axisogai/AmpAll/actions/runs/46213465213/artifacts/15290324038)
+- [Windows Source Inspection artifact](https://github.com/axisogai/AmpAll/actions/runs/46213465213/artifacts/15291121428)
+
+These are GitHub artifact archive digests, not hashes of the extracted executable or individual files. The test run was entirely offline with respect to the physical amplifier; no hardware commands were sent.
+

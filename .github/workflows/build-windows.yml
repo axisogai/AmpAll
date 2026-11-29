@@ -80,15 +80,15 @@ jobs:
           $compileItems = $xml.SelectNodes("//msb:Compile", $ns)
           $coreWildcardIncluded = $false
           foreach ($item in $compileItems) {
-            $include = $item.GetAttribute('Include').Trim().Replace('/', '\\')
-            if ([String]::Equals($include, 'Core\\*.cs', [StringComparison]::OrdinalIgnoreCase)) {
+            $include = $item.GetAttribute('Include').Trim().Replace('/', '\')
+            if ([String]::Equals($include, 'Core\*.cs', [StringComparison]::OrdinalIgnoreCase)) {
               $coreWildcardIncluded = $true
               break
             }
           }
           $group = $null
           if (-not $coreWildcardIncluded) {
-            foreach ($relative in @('Core\\PresetRecordCodec.cs', 'Core\\PresetFileStore.cs')) {
+            foreach ($relative in @('Core\PresetRecordCodec.cs', 'Core\PresetFileStore.cs')) {
               $existing = $xml.SelectSingleNode("//msb:Compile[@Include='$relative']", $ns)
               if (-not $existing) {
                 if ($null -eq $group) { $group = $xml.CreateElement("ItemGroup", $xml.DocumentElement.NamespaceURI) }

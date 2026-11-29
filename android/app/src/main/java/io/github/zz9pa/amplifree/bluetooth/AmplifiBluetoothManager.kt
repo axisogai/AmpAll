@@ -830,7 +830,12 @@ class AmplifiBluetoothManager(private val context: Context) {
     /** Send one command and wait for its response (they are answered in order). */
     private suspend fun call(
         svc: Service, cmd: Int, args: ByteArray = ByteArray(0), timeoutMs: Long = STEP_TIMEOUT_MS
-    ): Record? = svc.callLock.withLock {
+    ): Record? {
+        if (!AmplifiProtocol.isValidatedReadOnlyCommand(svc.aux, cmd, args)) {
+            Log.w(TAG, "blocked unvalidated command: aux=0x%04x cmd=0x%02x args=%d".format(svc.aux, cmd, args.size))
+            return null
+        }
+        return svc.callLock.withLock {
         if (svc.closed) return@withLock null
         if (svc.suspect) {
             // The previous command timed out, so its answer may still be on its way. Give it a
@@ -842,7 +847,12 @@ class AmplifiBluetoothManager(private val context: Context) {
         if (!streamWrite(svc, AmplifiProtocol.command(cmd, args))) return@withLock null
         val r = withTimeoutOrNull(timeoutMs) { svc.responses.receive() }
         if (r == null) svc.suspect = true
+        if (r != null && !r.hasResultCode) {
+            Log.w(TAG, "rejected response without a complete result code: aux=0x%04x cmd=0x%02x bytes=%d".format(svc.aux, cmd, r.data.size))
+            return@withLock null
+        }
         r
+        }
     }
 
     // ---- session start --------------------------------------------------------------------
@@ -905,15 +915,13 @@ class AmplifiBluetoothManager(private val context: Context) {
         _ready.value = true
         _status.value = "Connected"
         Log.i(TAG, "session ready: $count presets, ${table.size} symbols")
-        sessionScope.launch { readMaster() }
-
+        // Parameter reads/subscriptions are intentionally disabled until their Editor commands
+        // have independent hardware validation. The central command allowlist is a second guard.
         readLivePreset()
         loadCachedNames(device.macAddress)
         loadCachedModels(device.macAddress)
-        sessionScope.launch {
-            scanPresets(device.macAddress, if (count in 1..1000) count else 100)
-            if (_models.value.isEmpty() || _paramInfo.value.isEmpty()) harvestModels(device.macAddress)
-        }
+        // Do not enumerate saved slots or harvest their preset files automatically. The current
+        // hardware-validation scope permits only the active preset at index -1.
         return SessionStart.OK
     }
 
@@ -974,7 +982,7 @@ class AmplifiBluetoothManager(private val context: Context) {
         }
         _loadedFrom.value = null              // the live tone's origin is unknown from here
         val ok = publish(r.body)
-        if (ok) startSubscribe()
+        // DSP event subscriptions remain disabled until REGISTER_DSP_EVENT is validated.
         return ok
     }
 
@@ -1035,9 +1043,9 @@ class AmplifiBluetoothManager(private val context: Context) {
     }
 
     fun rescanPresets() {
-        val mac = _hardwareState.value.connectedDevice?.macAddress ?: return
-        if (!_ready.value || _scanProgress.value != null) return
-        sessionScope.launch { scanPresets(mac, _slotCount.value) }
+        if (!_ready.value) return
+        _status.value = "Preset-slot scanning is disabled pending protocol validation"
+        Log.w(TAG, "preset-slot scan blocked by hardware-validation policy")
     }
 
     // ---- loading tones --------------------------------------------------------------------------

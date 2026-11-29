@@ -93,3 +93,36 @@ Downloads:
 
 These are GitHub artifact archive digests, not hashes of the extracted executable or individual files. The test run was entirely offline with respect to the physical amplifier; no hardware commands were sent.
 
+## Automated log audit and final Windows build — 2026-11-29
+
+Added `tools/windows/Test-AmplifiSppLog.ps1`, a local-only log auditor. It reports parsed-frame counts, CRC-OK frames, RX events, empty-frame TX events, STOP transmissions, CRC error lines, and RX events logged after close. It can optionally write JSON. Its self-test uses synthetic text only and opens no COM port.
+
+The auditor's self-test verifies:
+- valid and invalid log verdicts;
+- separate accounting for empty-frame TX and IAP STOP;
+- RX event counts independently from parsed-frame counts;
+- explicit accounting for RX callbacks appearing after the close line.
+
+**Final Windows CI:** [Build Windows run 46213656753](https://github.com/axisogai/AmpAll/actions/runs/46213656753) — completed / success on branch `integration/import-source-baselines`, commit `89435450e56d43abfd5a3b977fcba740d99220b7`.
+
+Recorded test totals from the successful run:
+- RSMC Python suite: **21/21 checks passed**.
+- BSP Python suite: **10/10 checks passed**.
+- SPP log auditor PowerShell self-test: **passed**.
+- Read-only Editor probe self-test: **passed**.
+- Loss-preserving preset codec self-test: **passed**.
+- .NET Framework 4.8 Release build and artifact uploads: **passed**.
+
+### Final build artifacts
+
+| Artifact | Size | SHA-256 digest |
+|---|---:|---|
+| `ampall-windows-net48-release` | 598,683 bytes | `f169cbe77af81fdf2a506a145f520b060eef6adbd19f2a5d5e57252633cf6116` |
+| `ampall-windows-source-inspection` | 20,523 bytes | `88effe1ce8a0efcdd09527e4b64fe7432a0aa1780cfcb02c37f5a1ea1c3e357f` |
+
+Downloads:
+- [Windows .NET Framework 4.8 Release artifact](https://github.com/axisogai/AmpAll/actions/runs/46213656753/artifacts/15291355675)
+- [Windows Source Inspection artifact](https://github.com/axisogai/AmpAll/actions/runs/46213656753/artifacts/15290523713)
+
+These SHA-256 values are GitHub artifact archive digests, not hashes of extracted executables. The build and all self-tests ran without opening a physical COM port or transmitting bytes to the amplifier.
+

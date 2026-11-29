@@ -62,6 +62,7 @@ public static class PresetCodecSelfTest
         Assert(reparsed.Records[9].KeyName == "KEY:0x80000004", "Unknown record survives edit");
 
         TestMalformedRecords(names);
+        TestMalformedSectionMarker(names);
 
         var index = SymbolTableText.ParseIndex("0000;Gain\r\n0001;Delay\r\n0002;GuitarProc\r\n0003;TapeEcho\r\n");
         Assert(index.Count == 4 && index[3] == "TapeEcho", "Symbol index import");
@@ -121,6 +122,17 @@ public static class PresetCodecSelfTest
         var unknownDoc = PresetDocument.Parse(unknownType, names);
         Assert(!unknownDoc.IsComplete && unknownDoc.Records.Count == 0, "Unsupported record type rejected");
         Assert(Equal(unknownDoc.TrailingBytes, unknownType), "Unsupported type tail preserved");
+    }
+
+    private static void TestMalformedSectionMarker(IList<string> names)
+    {
+        // A SECTION marker with a non-Int32 type must not throw during block-view enumeration.
+        byte[] malformedSection = new byte[6];
+        BitConverter.GetBytes(Int32.MinValue).CopyTo(malformedSection, 0);
+        BitConverter.GetBytes((ushort)0).CopyTo(malformedSection, 4);
+        var doc = PresetDocument.Parse(malformedSection, names);
+        Assert(doc.IsComplete && doc.Records.Count == 1, "Malformed SECTION marker remains structurally parsed");
+        Assert(doc.Blocks.Count == 0, "Malformed SECTION marker safely resets section without throwing");
     }
 
     private static void Add(List<byte> target, int key, ushort type, byte[] payload)

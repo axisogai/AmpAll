@@ -145,6 +145,16 @@ jobs:
         run: |
           & ".\\tools\\windows\\Probe-AmplifiEditorReadOnly.ps1" -SelfTest
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Self-test offline RSMC and BSP codecs
+        shell: pwsh
+        run: |
+          python tools/test_rsmc.py
+          python tools/test_bsp.py
+
       - name: Self-test loss-preserving preset codec
         shell: powershell
         run: |

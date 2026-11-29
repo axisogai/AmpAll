@@ -92,6 +92,54 @@ got = Decoder().feed(bytes(bad) + build_frame(42, 7, b"after recovery"))
 check("resynchronises after a corrupt frame",
       len(got) == 1 and got[0].seq == 42 and got[0].payload == b"after recovery")
 
+# --- exact hardware ACK fixture and exhaustive stream chunk boundaries ----
+# Captured AMPLIFi 75 empty control frame. Unlike build_frame(b""), the device
+# writes 0x0000 in the payload-CRC field for a zero-length frame.
+amp_ack = bytes.fromhex("55 55 00 00 00 08 00 00 00 00 03 6B")
+got = Decoder(max_payload=228).feed(amp_ack)
+check("decodes captured AMPLIFi empty control frame with zero payload-CRC field",
+      len(got) == 1 and got[0].payload == b""
+      and (got[0].seq, got[0].ack, got[0].nak) == (0, 0, 8)
+      and struct.unpack_from("<H", amp_ack, 8)[0] == 0)
+
+boundary_frames = [
+    build_frame(0, 0, b""),
+    build_frame(1, 0, b"\\x55"),
+    build_frame(2, 1, b"header-and-payload-boundary"),
+    build_frame(255, 254, bytes((i * 37) & 0xFF for i in range(228))),
+]
+all_boundaries_ok = True
+for wire in boundary_frames:
+    for split in range(len(wire) + 1):
+        d = Decoder(max_payload=228)
+        first = d.feed(wire[:split])
+        second = d.feed(wire[split:])
+        decoded = first + second
+        if (len(decoded) != 1 or decoded[0].seq != wire[3]
+                or d.bad_frames != 0):
+            all_boundaries_ok = False
+            break
+    if not all_boundaries_ok:
+        break
+check("all two-chunk split positions decode complete frames without loss",
+      all_boundaries_ok)
+
+# Every prefix shorter than a frame must remain pending; the suffix must finish
+# exactly one frame. This also guards against premature emission on partial input.
+prefix_ok = True
+for wire in boundary_frames:
+    for cut in range(len(wire)):
+        d = Decoder(max_payload=228)
+        early = d.feed(wire[:cut])
+        late = d.feed(wire[cut:])
+        if early or len(late) != 1 or d.bad_frames != 0:
+            prefix_ok = False
+            break
+    if not prefix_ok:
+        break
+check("incomplete prefixes never emit frames and complete after suffix",
+      prefix_ok)
+
 # --- fuzz -----------------------------------------------------------------
 random.seed(1)
 frames = [build_frame(i & 0xFF, 0,

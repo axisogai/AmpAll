@@ -146,6 +146,11 @@ jobs:
         run: |
           & ".\\tools\\windows\\Probe-AmplifiEditorReadOnly.ps1" -SelfTest
 
+      - name: Self-test SPP log auditor
+        shell: powershell
+        run: |
+          & ".\\tools\\windows\\Test-AmplifiSppLog.ps1" -SelfTest
+
       - uses: actions/setup-python@v5
         with:
           python-version: "3.x"

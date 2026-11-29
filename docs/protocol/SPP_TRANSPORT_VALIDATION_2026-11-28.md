@@ -126,3 +126,20 @@ Downloads:
 
 These SHA-256 values are GitHub artifact archive digests, not hashes of extracted executables. The build and all self-tests ran without opening a physical COM port or transmitting bytes to the amplifier.
 
+
+## User-run automated audit confirmation — 2026-11-29
+
+The user ran the packaged `Test-AmplifiSppLog.ps1` auditor against the same saved SPP log, with JSON output enabled. The automated result was **PASS** and matched the earlier manual audit exactly:
+
+| Counter | Automated result |
+|---|---:|
+| Frames identified | 70 |
+| Frames with CRC OK | 70 |
+| Frames without CRC OK | 0 |
+| RX events | 90 |
+| Empty-frame TX events | 68 |
+| IAP STOP transmissions | 1 |
+| CRC error lines | 0 |
+| RX events after close | 1 |
+
+The JSON report was written locally to `SPP_Audit_20261128.json` in the user's `AmpAll-Tools` directory. The local JSON file was not uploaded to the repository. This confirms the offline auditor's output against the user's existing capture; it adds no application-layer or preset-operation validation and does not change the read-only hardware safety boundary.

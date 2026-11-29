@@ -72,6 +72,34 @@ object AmplifiProtocol {
     const val CMD_ED_GET_DIRTY_STATE = 0x0F
     const val CMD_ED_GET_FBV_STATUS = 0x10
 
+    /**
+     * Hardware-validation allowlist. Until each additional command has independent evidence,
+     * the Android manager may send only these read-only exchanges. Preset-file reads are
+     * restricted to LIVE_PRESET (-1); saved slots are never permitted here.
+     */
+    fun isValidatedReadOnlyCommand(aux: Int, commandId: Int, args: ByteArray): Boolean {
+        val noArgs = args.isEmpty()
+        val common = when (commandId) {
+            CMD_GET_VERSION -> noArgs
+            CMD_HANDSHAKE -> args.size == 4
+            else -> false
+        }
+        if (common) return aux == AUX_EDITOR || aux == AUX_LIBRARIAN
+        return when (aux) {
+            AUX_LIBRARIAN -> when (commandId) {
+                CMD_LIB_GET_NUM_PRESETS, CMD_GET_SYMBOL_TABLE_SIZE, CMD_GET_SYMBOL_TABLE -> noArgs
+                CMD_LIB_GET_PRESET_FILE -> args.size == 4 &&
+                    ByteBuffer.wrap(args).order(ByteOrder.LITTLE_ENDIAN).int == LIVE_PRESET
+                else -> false
+            }
+            AUX_EDITOR -> when (commandId) {
+                CMD_ED_GET_DIRTY_STATE, CMD_ED_GET_FBV_STATUS -> noArgs
+                else -> false
+            }
+            else -> false
+        }
+    }
+
     /** Preset index meaning "the tone currently live on the amp". */
     const val LIVE_PRESET = -1
 

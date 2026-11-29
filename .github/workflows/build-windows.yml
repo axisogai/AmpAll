@@ -80,9 +80,30 @@ jobs:
           $compileItems = $xml.SelectNodes("//msb:Compile", $ns)
           $coreWildcardIncluded = $false
           foreach ($item in $compileItems) {
-            $include = ($item.GetAttribute("Include") -replace "/", "\").Trim()
-            if ($include -match '(^|\\)Core\\\*\.cs
-          Write-Host "Shared preset codec added to Windows application compilation."
+            $include = ($item.GetAttribute("Include") -replace "/", "\\").Trim()
+            if ([String]::Equals($include, "Core\\*.cs", [StringComparison]::OrdinalIgnoreCase)) {
+              $coreWildcardIncluded = $true
+              break
+            }
+          }
+          $group = $null
+          if (-not $coreWildcardIncluded) {
+            foreach ($relative in @("Core\\PresetRecordCodec.cs", "Core\\PresetFileStore.cs")) {
+              $existing = $xml.SelectSingleNode("//msb:Compile[@Include='$relative']", $ns)
+              if (-not $existing) {
+                if ($null -eq $group) { $group = $xml.CreateElement("ItemGroup", $xml.DocumentElement.NamespaceURI) }
+                $compile = $xml.CreateElement("Compile", $xml.DocumentElement.NamespaceURI)
+                $compile.SetAttribute("Include", $relative)
+                [void]$group.AppendChild($compile)
+              }
+            }
+          }
+          if ($null -ne $group) { [void]$xml.DocumentElement.AppendChild($group) }
+          if ($null -ne $group -or -not $systemWebExtensions) { $xml.Save($project) }
+          if ($coreWildcardIncluded) {
+            Write-Host "Core wildcard already includes shared codec files; no duplicate Compile items added."
+          }
+          Write-Host "Shared preset codec integration checked."
 
       - name: Apply AmpAll source overlays
         shell: pwsh

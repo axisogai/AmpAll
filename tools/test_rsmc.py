@@ -104,7 +104,7 @@ check("decodes captured AMPLIFi empty control frame with zero payload-CRC field"
 
 boundary_frames = [
     build_frame(0, 0, b""),
-    build_frame(1, 0, b"\\x55"),
+    build_frame(1, 0, bytes([0x55])),
     build_frame(2, 1, b"header-and-payload-boundary"),
     build_frame(255, 254, bytes((i * 37) & 0xFF for i in range(228))),
 ]

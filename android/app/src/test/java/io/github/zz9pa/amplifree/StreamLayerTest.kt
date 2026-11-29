@@ -370,6 +370,57 @@ class StreamLayerTest {
     }
 
     @Test
+    fun truncatedResponseResultCodesFailClosed() {
+        for (size in 0..3) {
+            val rec = Record(Record.TYPE_RESPONSE, ByteArray(size))
+            assertFalse("size=$size must not expose a result code", rec.hasResultCode)
+            assertEquals(Record.INVALID_RESULT, rec.result)
+            assertEquals(0, rec.body.size)
+        }
+        val success = Record(Record.TYPE_RESPONSE, TestSupport.hex("00000000aabb"))
+        assertTrue(success.hasResultCode)
+        assertEquals(0, success.result)
+        assertArrayEquals(TestSupport.hex("aabb"), success.body)
+    }
+
+    @Test
+    fun commandAllowlistPermitsOnlyPreviouslyValidatedReadOnlyExchanges() {
+        fun args(vararg values: Int): ByteArray {
+            val bb = ByteBuffer.allocate(values.size * 4).order(ByteOrder.LITTLE_ENDIAN)
+            values.forEach { bb.putInt(it) }
+            return bb.array()
+        }
+        assertTrue(AmplifiProtocol.isValidatedReadOnlyCommand(
+            AmplifiProtocol.AUX_LIBRARIAN, AmplifiProtocol.CMD_LIB_GET_PRESET_FILE,
+            args(AmplifiProtocol.LIVE_PRESET)
+        ))
+        assertFalse("saved slot reads are blocked", AmplifiProtocol.isValidatedReadOnlyCommand(
+            AmplifiProtocol.AUX_LIBRARIAN, AmplifiProtocol.CMD_LIB_GET_PRESET_FILE, args(0)
+        ))
+        assertFalse("preset-name scans are blocked", AmplifiProtocol.isValidatedReadOnlyCommand(
+            AmplifiProtocol.AUX_LIBRARIAN, AmplifiProtocol.CMD_LIB_GET_PRESET_NAME, args(0)
+        ))
+        assertFalse("preset writes are blocked", AmplifiProtocol.isValidatedReadOnlyCommand(
+            AmplifiProtocol.AUX_LIBRARIAN, AmplifiProtocol.CMD_LIB_SET_PRESET_FILE, args()
+        ))
+        assertFalse("DSP reads are not yet validated", AmplifiProtocol.isValidatedReadOnlyCommand(
+            AmplifiProtocol.AUX_EDITOR, AmplifiProtocol.CMD_ED_GET_DSP_MODEL_PARAM, args(0, 0)
+        ))
+        assertFalse("DSP event subscriptions are not yet validated", AmplifiProtocol.isValidatedReadOnlyCommand(
+            AmplifiProtocol.AUX_EDITOR, AmplifiProtocol.CMD_ED_REGISTER_DSP_EVENT, args(0, 0)
+        ))
+        assertTrue(AmplifiProtocol.isValidatedReadOnlyCommand(
+            AmplifiProtocol.AUX_EDITOR, AmplifiProtocol.CMD_ED_GET_DIRTY_STATE, args()
+        ))
+        assertTrue(AmplifiProtocol.isValidatedReadOnlyCommand(
+            AmplifiProtocol.AUX_LIBRARIAN, AmplifiProtocol.CMD_HANDSHAKE, args(0x12345678)
+        ))
+        assertFalse("handshake requires exactly four argument bytes", AmplifiProtocol.isValidatedReadOnlyCommand(
+            AmplifiProtocol.AUX_LIBRARIAN, AmplifiProtocol.CMD_HANDSHAKE, args()
+        ))
+    }
+
+    @Test
     fun eventsAreDistinguishedFromResponses() {
         val p = RecordParser()
         // {type 2, len 16, slot, param, float type, 1.0f}

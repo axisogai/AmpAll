@@ -653,16 +653,10 @@ class AmplifiBluetoothManager(private val context: Context) {
         }
         Log.i(TAG, "the $name stream is back")
         if (isEditor) {
+            // DSP reads and event subscriptions are outside the validated command allowlist.
             subscribed.clear()
-            startSubscribe()
-            readMaster()
-        } else {
-            // The tone list may have been cut short when the stream closed; finish it.
-            val mac = connectedMac()
-            if (mac != null && _ampPresets.value.size < _slotCount.value) {
-                sessionScope.launch { scanPresets(mac, _slotCount.value) }
-            }
         }
+        // Do not resume saved-slot scans after a Librarian stream reopen.
         return true
     }
 

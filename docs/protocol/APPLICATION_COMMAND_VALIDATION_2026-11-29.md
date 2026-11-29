@@ -69,7 +69,7 @@ The Android source defines or invokes additional operations. Their presence in c
 
 Do not query saved preset slots 0–99. Do not load, save, rename, restore, or write back presets. Do not use `GET_PRESET_FILE_SIZE`. These restrictions remain in force even if the transport and service handshakes succeed.
 
-## Important source-level safety finding: Android startup scans saved slots
+## Historical source-level safety finding: Android startup scans saved slots
 
 The current Android `AmplifiBluetoothManager.startSession()` starts a background task after setting the session ready. That task calls:
 
@@ -119,6 +119,7 @@ The following changes were made on `integration/import-source-baselines` after t
 4. `Record.hasResultCode` now requires a response record with all four result-code bytes. `Record.result` returns `INVALID_RESULT` for truncated or non-response records rather than treating a missing result as success. The command dispatcher rejects malformed responses and retires the affected service.
 5. A command timeout now retires the service and initiates a fresh stream instead of reusing a FIFO response queue after a fixed grace period. With no transaction IDs, this avoids pairing a sufficiently late response with a later command.
 6. Added synthetic unit tests for the command allowlist and 0–3-byte truncated response handling.
+7. Applied the same restrictions to stream recovery: reopening Editor or Librarian no longer restarts DSP reads/subscriptions or saved-slot scans.
 
 These safeguards are defense-in-depth: command call sites that still exist in UI/debug code are not trusted to enforce the boundary themselves. The central allowlist blocks them. No physical connection or command was used to make these changes.
 

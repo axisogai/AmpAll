@@ -109,13 +109,25 @@ Before using additional commands, add offline tests for late responses on both s
 
 `RecordParser` correctly buffers fragmented records and rejects negative or over-limit lengths. On an invalid length it marks the parser broken and requires the owner to reopen the stream. Preserve this fail-closed behavior; do not attempt heuristic scanning for a new record header because the record stream has no sync marker.
 
+## Implemented source safeguards — 2026-11-29
+
+The following changes were made on `integration/import-source-baselines` after the static review:
+
+1. Added `AmplifiProtocol.isValidatedReadOnlyCommand()`, a central allowlist. It permits only the previously evidenced service setup, version, symbol-table, preset-count, dirty-state/FBV, and Librarian active-preset read (`index=-1`) exchanges. Saved-slot reads, preset-name scans, DSP parameter reads/subscriptions, and all mutation commands are rejected before any bytes are written.
+2. Removed automatic startup calls to `readMaster()`, DSP event subscriptions, saved-slot scans, and preset-file harvesting. Cached preset names/models may still be displayed, but are not refreshed from saved slots.
+3. `rescanPresets()` now reports that slot scanning is disabled instead of initiating a scan.
+4. `Record.hasResultCode` now requires a response record with all four result-code bytes. `Record.result` returns `INVALID_RESULT` for truncated or non-response records rather than treating a missing result as success. The command dispatcher rejects malformed responses and retires the affected service.
+5. A command timeout now retires the service and initiates a fresh stream instead of reusing a FIFO response queue after a fixed grace period. With no transaction IDs, this avoids pairing a sufficiently late response with a later command.
+6. Added synthetic unit tests for the command allowlist and 0–3-byte truncated response handling.
+
+These safeguards are defense-in-depth: command call sites that still exist in UI/debug code are not trusted to enforce the boundary themselves. The central allowlist blocks them. No physical connection or command was used to make these changes.
+
 ## Safe next engineering steps
 
-1. Keep all hardware interaction read-only and limited to the already confirmed active-preset read path and service setup.
-2. Add pure offline tests for response result-code length validation and late-response/timeout behavior.
-3. Gate Android startup slot discovery so a normal connection cannot silently issue `GET_PRESET_NAME` or `GET_PRESET_FILE` for slots 0–99.
-4. Keep all write/load/save/rename and DSP mutation entry points disabled for hardware testing until each operation has its own approved protocol evidence and recovery plan.
-5. Only after the offline changes pass the appropriate Android build/test workflow should a new physical test be considered. No physical test is needed for the static findings in this report.
+1. Confirm the Android unit-test and debug-APK workflow succeeds on this branch.
+2. Review the workflow output and generated APK artifact.
+3. Keep hardware interaction read-only. Even with the allowlist, do not test against the amplifier until the build and exact command path have been reviewed against the current capture.
+4. Keep all write/load/save/rename and DSP mutation entry points blocked until each operation has independent protocol evidence and a recovery plan.
 
 ## Files reviewed
 

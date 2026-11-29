@@ -61,6 +61,8 @@ public static class PresetCodecSelfTest
         Assert(Math.Abs(reparsed.Records[7].SingleValue - 0.75f) < 0.00001f, "Edited float round-trip");
         Assert(reparsed.Records[9].KeyName == "KEY:0x80000004", "Unknown record survives edit");
 
+        TestMalformedRecords(names);
+
         var index = SymbolTableText.ParseIndex("0000;Gain\r\n0001;Delay\r\n0002;GuitarProc\r\n0003;TapeEcho\r\n");
         Assert(index.Count == 4 && index[3] == "TapeEcho", "Symbol index import");
         string tempDir = Path.Combine(Path.GetTempPath(), "AmpAllPresetCodec-" + Guid.NewGuid().ToString("N"));
@@ -83,7 +85,42 @@ public static class PresetCodecSelfTest
             Assert(refusedOverwrite, "Local save must never overwrite");
         }
         finally { Directory.Delete(tempDir, true); }
-        return "PASS: record parse, symbol mapping, unknown marker, trailing bytes, exact round-trip, local float edit, symbol index.";
+        return "PASS: record parse, malformed/truncated boundaries, unknown marker, tail preservation, exact round-trip, local float edit, symbol index.";
+    }
+
+    private static void TestMalformedRecords(IList<string> names)
+    {
+        byte[] fixedTruncated = new byte[8];
+        BitConverter.GetBytes(123).CopyTo(fixedTruncated, 0);
+        BitConverter.GetBytes((ushort)3).CopyTo(fixedTruncated, 4);
+        fixedTruncated[6] = 0xAA; fixedTruncated[7] = 0xBB;
+        var fixedDoc = PresetDocument.Parse(fixedTruncated, names);
+        Assert(!fixedDoc.IsComplete && fixedDoc.Records.Count == 0, "Truncated fixed-width record rejected");
+        Assert(Equal(fixedDoc.TrailingBytes, fixedTruncated), "Truncated fixed-width tail preserved");
+
+        byte[] textTruncated = new byte[10];
+        BitConverter.GetBytes(123).CopyTo(textTruncated, 0);
+        BitConverter.GetBytes((ushort)4).CopyTo(textTruncated, 4);
+        textTruncated[6] = 8;
+        var textDoc = PresetDocument.Parse(textTruncated, names);
+        Assert(!textDoc.IsComplete && textDoc.Records.Count == 0, "Truncated text payload rejected");
+        Assert(Equal(textDoc.TrailingBytes, textTruncated), "Truncated text tail preserved");
+
+        byte[] textLengthTruncated = new byte[8];
+        BitConverter.GetBytes(123).CopyTo(textLengthTruncated, 0);
+        BitConverter.GetBytes((ushort)4).CopyTo(textLengthTruncated, 4);
+        textLengthTruncated[6] = 1;
+        var textLengthDoc = PresetDocument.Parse(textLengthTruncated, names);
+        Assert(!textLengthDoc.IsComplete && textLengthDoc.Records.Count == 0, "Incomplete text length rejected");
+        Assert(Equal(textLengthDoc.TrailingBytes, textLengthTruncated), "Incomplete length tail preserved");
+
+        byte[] unknownType = new byte[7];
+        BitConverter.GetBytes(123).CopyTo(unknownType, 0);
+        BitConverter.GetBytes((ushort)9).CopyTo(unknownType, 4);
+        unknownType[6] = 0xFE;
+        var unknownDoc = PresetDocument.Parse(unknownType, names);
+        Assert(!unknownDoc.IsComplete && unknownDoc.Records.Count == 0, "Unsupported record type rejected");
+        Assert(Equal(unknownDoc.TrailingBytes, unknownType), "Unsupported type tail preserved");
     }
 
     private static void Add(List<byte> target, int key, ushort type, byte[] payload)

@@ -256,13 +256,9 @@ class ServiceStream(val aux: Int) {
 
 /** A decoded record from a service's inbound byte stream: `{type, len, data}`. */
 class Record(val type: Int, val data: ByteArray) {
-    /** For command responses, data[0..3] is the result code. */
-    val result: Int
-        get() = if (data.size >= 4) ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN).int else 0
-    val body: ByteArray
-        get() = if (data.size > 4) data.copyOfRange(4, data.size) else ByteArray(0)
-
     companion object {
+        /** Sentinel used when a response is too short to contain its mandatory result code. */
+        const val INVALID_RESULT = Int.MIN_VALUE
         const val TYPE_RESPONSE = 1
         const val TYPE_PATCH_EVENT = 3
         /** {slotId, paramId, valueType, value}: a parameter the app subscribed to has changed. */
@@ -270,6 +266,18 @@ class Record(val type: Int, val data: ByteArray) {
         /** Same layout as [TYPE_PARAM_EVENT]: a parameter was changed (e.g. a knob turned on the amp). */
         const val TYPE_PARAM_CHANGED = 4
     }
+
+    /** A response is valid only when all four bytes of its result code are present. */
+    val hasResultCode: Boolean
+        get() = type == TYPE_RESPONSE && data.size >= 4
+
+    /** For command responses, data[0..3] is the result code; malformed short replies fail closed. */
+    val result: Int
+        get() = if (hasResultCode) ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN).int else INVALID_RESULT
+
+    val body: ByteArray
+        get() = if (hasResultCode && data.size > 4) data.copyOfRange(4, data.size) else ByteArray(0)
+
 }
 
 /** Reassembles inbound stream bytes into [Record]s. */

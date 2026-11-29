@@ -78,7 +78,14 @@ The current Android `AmplifiBluetoothManager.startSession()` starts a background
 
 The source therefore automatically queries saved slots 0–99 on a typical 100-slot AMPLIFi as part of Android session startup. The slot-name path may retry a failed request once. This behavior is outside the current hardware-validation boundary.
 
-**Operational consequence:** do not use the current Android app to connect to the test amplifier while the no-slot-scan restriction is active. This review did not run the app or send any commands. A future code change should gate or remove these automatic scans before Android hardware testing resumes.
+There are additional automatic Editor exchanges on the same startup path:
+
+- `readMaster()` sends `GET_DSP_MODEL_PARAM` (`0x09`) for the global Master parameter and then `REGISTER_DSP_EVENT` (`0x0B`).
+- After the active preset is read and published, `startSubscribe()` registers parameter events for the live preset's blocks and parameters. This can issue many `REGISTER_DSP_EVENT` commands in succession.
+
+Those Editor parameter-query/subscription exchanges are not part of the validated Windows read-only probe and are not cleared for the present hardware test.
+
+**Operational consequence:** do not use the current Android app to connect to the test amplifier while the no-slot-scan and no-unvalidated-command restrictions are active. This review did not run the app or send any commands. A future code change should gate or remove automatic saved-slot discovery and automatic Editor parameter/event traffic before Android hardware testing resumes.
 
 The same manager also exposes user-invoked load, save, rename, restore, and debug write-back paths. They were not invoked during this review and must remain unused until a separately approved protocol-validation plan exists.
 

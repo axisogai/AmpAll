@@ -246,7 +246,7 @@ namespace AmpAll.PresetFormat
                 var current = atEnd ? null : _records[i];
                 bool closesBlock = atEnd ||
                     (current.Key == Int32.MinValue + 2) ||
-                    (current.Key == Int32.MinValue && current.Int32Value != 1) ||
+                    (current.Key == Int32.MinValue && (!current.HasInt32 || current.Int32Value != 1)) ||
                     (current.Key == Int32.MinValue + 3 && section == 1);
                 if (start >= 0 && closesBlock)
                 {

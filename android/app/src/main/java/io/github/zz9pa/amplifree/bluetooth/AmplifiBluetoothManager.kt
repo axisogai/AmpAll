@@ -58,7 +58,6 @@ class AmplifiBluetoothManager(private val context: Context) {
         /** Slot id the amp uses for device-wide settings such as master volume. */
         private const val GLOBAL_SLOT = -1
         private const val MAX_BACKUPS = 30
-        private const val LATE_REPLY_GRACE_MS = 1_000L
         private const val MAX_REOPEN_FAILURES = 3
         private const val NAME_CACHE = "preset_names.json"
         private const val MODEL_CACHE = "models.json"
@@ -73,8 +72,6 @@ class AmplifiBluetoothManager(private val context: Context) {
         val connected = CompletableDeferred<Unit>()
         /** Completed once the version/handshake exchange for this stream is done: it can take commands. */
         val handshaken = CompletableDeferred<Unit>()
-        /** A command timed out, so its late answer may still arrive and be mistaken for the next one. */
-        @Volatile var suspect = false
         /** Set when the amp has closed this stream; it answers nothing more until it is reopened. */
         @Volatile var closed = false
         /** Commands are answered strictly in order, so only one may be in flight. */
@@ -836,22 +833,24 @@ class AmplifiBluetoothManager(private val context: Context) {
             return null
         }
         return svc.callLock.withLock {
-        if (svc.closed) return@withLock null
-        if (svc.suspect) {
-            // The previous command timed out, so its answer may still be on its way. Give it a
-            // moment, then throw it away so it cannot be mistaken for this command's answer.
-            delay(LATE_REPLY_GRACE_MS)
-            svc.suspect = false
-        }
-        while (svc.responses.tryReceive().isSuccess) { /* discard stale */ }
-        if (!streamWrite(svc, AmplifiProtocol.command(cmd, args))) return@withLock null
-        val r = withTimeoutOrNull(timeoutMs) { svc.responses.receive() }
-        if (r == null) svc.suspect = true
-        if (r != null && !r.hasResultCode) {
-            Log.w(TAG, "rejected response without a complete result code: aux=0x%04x cmd=0x%02x bytes=%d".format(svc.aux, cmd, r.data.size))
-            return@withLock null
-        }
-        r
+            if (svc.closed) return@withLock null
+            while (svc.responses.tryReceive().isSuccess) { /* discard stale */ }
+            if (!streamWrite(svc, AmplifiProtocol.command(cmd, args))) return@withLock null
+            val r = withTimeoutOrNull(timeoutMs) { svc.responses.receive() }
+            if (r == null) {
+                // Without transaction IDs, a late response cannot safely be distinguished from
+                // the next command's reply. Retire this stream and reopen it with a fresh queue.
+                markClosed(svc, "command timed out; response alignment is unknown")
+                checkStreams()
+                return@withLock null
+            }
+            if (!r.hasResultCode) {
+                Log.w(TAG, "rejected response without a complete result code: aux=0x%04x cmd=0x%02x bytes=%d".format(svc.aux, cmd, r.data.size))
+                markClosed(svc, "malformed command response")
+                checkStreams()
+                return@withLock null
+            }
+            r
         }
     }
 

@@ -142,3 +142,24 @@ These safeguards are defense-in-depth: command call sites that still exist in UI
 - `docs/reverse-engineering/captures/2026-11-25-amplifi75-spp-diagnostic.md`
 
 No COM port was opened, no Bluetooth session was started, and no bytes were sent to an amplifier during this review.
+
+
+## Android CI result — 2026-11-29
+
+The Android workflow completed successfully on the same safety-hardening commit:
+
+- Workflow: [Build APK run 46266867769](https://github.com/axisogai/AmpAll/actions/runs/46266867769)
+- Branch: `integration/import-source-baselines`
+- Tested commit: `73575dfa946545d08c8994880289b5a04cf9e5ef`
+- Unit tests: successful (`:app:testDebugUnitTest`; Gradle reported `BUILD SUCCESSFUL`)
+- Debug APK: successful (`:app:assembleDebug`; Gradle reported `BUILD SUCCESSFUL`)
+- Uploaded artifact: `amplifree-graphic-debug-apk`
+- Artifact ID: `15312915631`
+- ZIP size: 17,566,117 bytes
+- ZIP SHA-256: `c1a03e5dea1d26ea932954d924ac44dd7ae8b5b50fc9a192ec45c6071ce35bb7`
+- APK inside ZIP: `app-debug.apk`, 18,132,844 bytes
+- APK SHA-256: `ed1eb9314ad9d4af4bace58aad7936d9bef42f2f1ae988d0c8db1a3c1eeddc7c`
+
+A non-fatal AWT/KSP event-queue NullPointerException appeared in the test log, but the KSP task, unit-test task, and overall Gradle test build all completed successfully. It should be tracked separately; it did not fail this workflow.
+
+This is a CI-validated **debug APK**, not a production release and not a hardware-validation result. Do not connect it to the amplifier yet. The allowlist and read-only restrictions remain in force, and no saved preset slots, DSP parameter/event commands, or write operations are authorized by this successful build.

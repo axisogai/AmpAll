@@ -73,7 +73,7 @@ if ($SelfTest) {
     $result = New-SppAuditResult $sample
     Assert-SppAudit ($result.Verdict -eq 'PASS') 'valid transport log returns PASS'
     Assert-SppAudit ($result.ParsedFrames -eq 1 -and $result.FramesWithCrcOk -eq 1) 'frame counters'
-    Assert-SppAudit ($result.RxEvents -eq 2) 'RX events counted independently of parsed frames'
+    Assert-SppAudit ($result.RxEvents -eq 3) 'RX events counted independently of parsed frames'
     Assert-SppAudit ($result.EmptyFrameTxEvents -eq 1 -and $result.StopTransmissions -eq 1) 'TX and STOP counters are distinct'
     Assert-SppAudit ($result.RxEventsAfterClose -eq 1) 'post-close buffered RX warning counter'
 

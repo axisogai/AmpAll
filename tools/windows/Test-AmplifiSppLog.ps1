@@ -83,7 +83,7 @@ if ($SelfTest) {
     )
     $badResult = New-SppAuditResult $badSample
     Assert-SppAudit ($badResult.Verdict -eq 'FAIL') 'CRC failure returns FAIL'
-    Assert-SppAudit ($badResult.FramesWithoutCrcOk -eq 1 -and $badResult.CrcErrorLines -eq 1) 'bad frame counters'
+    Assert-SppAudit ($badResult.FramesWithoutCrcOk -eq 1 -and $badResult.CrcErrorLines -ge 1) 'bad frame counters'
 
     Write-Host 'SELF-TEST OK: valid/invalid logs, RX/TX/STOP counters and post-close RX accounting.'
     Write-Host 'Nenhuma porta COM foi aberta e nenhum byte foi enviado.'

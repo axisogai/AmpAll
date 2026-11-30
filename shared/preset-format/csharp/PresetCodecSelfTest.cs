@@ -66,6 +66,7 @@ public static class PresetCodecSelfTest
 
         TestMalformedRecords(names);
         TestMalformedSectionMarker(names);
+        TestSectionEndResetsSection(names);
         TestMissingSymbolIndex(source);
 
         var index = SymbolTableText.ParseIndex("0000;Gain\r\n0001;Delay\r\n0002;GuitarProc\r\n0003;TapeEcho\r\n");
@@ -115,6 +116,20 @@ public static class PresetCodecSelfTest
         try { SymbolTableText.ParseIndex(String.Empty); }
         catch (FormatException) { emptyRejected = true; }
         Assert(emptyRejected, "Empty symbol index is rejected");
+    }
+
+    private static void TestSectionEndResetsSection(IList<string> names)
+    {
+        var bytes = new List<byte>();
+        Add(bytes, Int32.MinValue, 2, BitConverter.GetBytes(1));
+        Add(bytes, Int32.MinValue + 3, 7, BitConverter.GetBytes(2));
+        Add(bytes, Int32.MinValue + 2, 0, new byte[0]);
+        // A BLOCK marker after SECTION_END must not inherit the old DSP section state.
+        Add(bytes, Int32.MinValue + 3, 7, BitConverter.GetBytes(2));
+        Add(bytes, Int32.MinValue + 2, 0, new byte[0]);
+        var doc = PresetDocument.Parse(bytes.ToArray(), names);
+        Assert(doc.IsComplete, "SECTION_END fixture parses completely");
+        Assert(doc.Blocks.Count == 1, "SECTION_END resets the active section before later markers");
     }
 
     private static void TestMissingSymbolIndex(byte[] source)

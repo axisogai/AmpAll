@@ -316,7 +316,7 @@ namespace AMPLIFiRemoteTest
                 if (parameters.Count != ReadInt(profile, "ParameterCount"))
                     throw new FormatException("ParameterCount inválido em " + block + "/" + effect + ".");
                 string observed = ReadStringList(profile, "ObservedIn");
-                PresetBlock activeBlock = document == null ? null : document.Blocks.FirstOrDefault(b =>
+                PresetBlock? activeBlock = document == null ? null : document.Blocks.FirstOrDefault(b =>
                     String.Equals(b.BlockName, block, StringComparison.Ordinal) &&
                     String.Equals(b.FlowName, effect, StringComparison.Ordinal));
 

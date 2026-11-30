@@ -1,3 +1,4 @@
+#nullable enable
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -29,8 +30,8 @@ namespace AMPLIFiRemoteTest
             EditMode = DataGridViewEditMode.EditOnEnter
         };
         private readonly Label _status = new Label { AutoSize = true, Dock = DockStyle.Fill };
-        private PresetDocument _document;
-        private string _sourcePath;
+        private PresetDocument _document = null!;
+        private string _sourcePath = String.Empty;
         private bool _loading;
         private bool _canEdit;
         private readonly Button _saveButton = new Button { Text = "Salvar como novo arquivo...", AutoSize = true };
@@ -201,7 +202,7 @@ namespace AMPLIFiRemoteTest
                 {
                     var serializer = new JavaScriptSerializer();
                     serializer.MaxJsonLength = Int32.MaxValue;
-                    object root = serializer.DeserializeObject(File.ReadAllText(dialog.FileName));
+                    object? root = serializer.DeserializeObject(File.ReadAllText(dialog.FileName));
                     var registry = root as Dictionary<string, object>;
                     if (registry == null) throw new FormatException("A raiz do JSON deve ser um objeto.");
                     EffectRegistryViewerForm.ShowRegistry(this, registry, _document, dialog.FileName);
@@ -358,7 +359,7 @@ namespace AMPLIFiRemoteTest
             object value;
             if (!item.TryGetValue(key, out value) || value == null)
                 throw new FormatException("Campo textual ausente: " + key);
-            return Convert.ToString(value, CultureInfo.InvariantCulture);
+            return Convert.ToString(value, CultureInfo.InvariantCulture) ?? throw new FormatException("Campo textual inválido: " + key);
         }
 
         private static string ReadStringList(Dictionary<string, object> item, string key)

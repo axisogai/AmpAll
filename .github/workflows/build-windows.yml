@@ -138,7 +138,7 @@ jobs:
             },
             @{
               Old = '        _openPreset.Click += (_, _) => OpenPreset();'
-              New = '        _openPreset.Click += (_, _) => OpenPreset();' + "`r`n" + '        _openBinaryPreset.Click += (_, _) => OpenBinaryPreset();'
+              New = '        _openPreset.Click += (_, _) => OpenPreset();' + "`r`n" + '        _openBinaryPreset.Click += (_, _) => { AppendLog("[UI] Botão Editor preset binário acionado."); OpenBinaryPreset(); };'
             },
             @{
               Old = '    private static string GetModel(L6PresetDocument preset, string section)'
@@ -151,6 +151,33 @@ jobs:
           }
           Set-Content -LiteralPath $mainForm -Value $main -Encoding UTF8
           Write-Host "Integrated local binary preset editor launch button into MainForm."
+
+          # Validate the final, post-overlay MainForm wiring before compilation.
+          $main = Get-Content -LiteralPath $mainForm -Raw
+          $checks = @(
+            @{ Name = "binary button declaration"; Pattern = 'Text = "Editor preset binário"' },
+            @{ Name = "binary button added to layout"; Pattern = 'top\.Controls\.Add\(_openBinaryPreset\);' },
+            @{ Name = "binary button invokes binary editor"; Pattern = '_openBinaryPreset\.Click\s*\+=\s*\(_,\s*_\)\s*=>\s*\{\s*AppendLog\("\[UI\] Botão Editor preset binário acionado\."\);\s*OpenBinaryPreset\(\);\s*\};' },
+            @{ Name = "catalog button remains bound to catalog"; Pattern = '_catalog\.Click\s*\+=\s*\(_,\s*_\)\s*=>\s*OpenCatalog\(\);' },
+            @{ Name = "binary file picker"; Pattern = 'Captura binária \(\*\.bin\)\|\*\.bin' },
+            @{ Name = "symbol index picker"; Pattern = 'Índice de símbolos \(\*\.txt\)\|\*\.txt' },
+            @{ Name = "binary editor form invocation"; Pattern = 'new PresetBinaryEditorForm\(presetDialog\.FileName, symbolsDialog\.FileName\)' }
+          )
+          foreach ($check in $checks) {
+            if (-not [regex]::IsMatch($main, $check.Pattern, [System.Text.RegularExpressions.RegexOptions]::Singleline)) {
+              throw "Binary editor integration self-test failed: $($check.Name)"
+            }
+            Write-Host "PASS: $($check.Name)"
+          }
+          $inspectionRoot = Join-Path $env:RUNNER_TEMP "AmpAll-Windows-SourceInspection"
+          $finalMain = Join-Path $inspectionRoot "FINAL-AFTER-OVERLAYS/MainForm.cs"
+          New-Item -ItemType Directory -Force -Path (Split-Path $finalMain -Parent) | Out-Null
+          Copy-Item -LiteralPath $mainForm -Destination $finalMain -Force
+          $finalEditor = Join-Path $inspectionRoot "FINAL-AFTER-OVERLAYS/Core/PresetBinaryEditorForm.cs"
+          New-Item -ItemType Directory -Force -Path (Split-Path $finalEditor -Parent) | Out-Null
+          Copy-Item -LiteralPath (Join-Path $sourceRoot "Core/PresetBinaryEditorForm.cs") -Destination $finalEditor -Force
+          "PASS: post-overlay MainForm and editor source captured for audit." | Set-Content -LiteralPath (Join-Path $inspectionRoot "FINAL-AFTER-OVERLAYS/INTEGRATION-SELFTEST.txt") -Encoding UTF8
+          Write-Host "PASS: Final post-overlay source snapshot captured."
 
 
       - name: Self-test read-only Editor probe

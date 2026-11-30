@@ -42,11 +42,14 @@ public static class PresetCodecSelfTest
         Assert(renamed.Records[2].RawPayload[renamed.Records[2].RawPayload.Length - 1] == 0, "Edited name remains NUL terminated");
         Assert(doc.Blocks[0].Parameters.Count == 2, "Block parameter view");
         Assert(doc.FindParameter("GuitarProc", "Delay") != null, "Block parameter lookup");
-        var gate = doc.FindParameter("GuitarProc", "GateEnableState");
-        Assert(gate != null && gate.IsBoolean && gate.BooleanValue, "Boolean parameter typing");
+        var gate = doc.FindParameter("GuitarProc", "GateEnableState")
+            ?? throw new Exception("Preset codec self-test failed: Boolean parameter lookup");
+        Assert(gate.IsBoolean && gate.BooleanValue, "Boolean parameter typing");
         var gateOff = doc.ReplaceRecord(8, gate.WithBoolean(false));
         var gateOffParsed = PresetDocument.Parse(gateOff.ToByteArray(), names);
-        Assert(!gateOffParsed.FindParameter("GuitarProc", "GateEnableState").BooleanValue, "Local Boolean edit");
+        var reparsedGate = gateOffParsed.FindParameter("GuitarProc", "GateEnableState")
+            ?? throw new Exception("Preset codec self-test failed: edited Boolean lookup");
+        Assert(!reparsedGate.BooleanValue, "Local Boolean edit");
         Assert(doc.Records[5].IsEnum, "Enum block marker typing");
         Assert(doc.Records[9].KeyName == "KEY:0x80000004", "Unknown key preservation");
         Assert(doc.ToByteArray().Length == source.Length, "Round-trip length");

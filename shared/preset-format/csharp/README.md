@@ -51,9 +51,13 @@ The snippet is illustrative: callers must determine the record index explicitly 
 - This codec does not send data to the amplifier and does not implement preset write/load/save commands.
 - No complete serialization specification or write-back safety validation exists. Do not use this implementation to write to hardware.
 
-## Self-test
+## Self-test and build validation
 
-`PresetCodecSelfTest.Run()` covers symbol mapping, marker identification, unknown-key preservation, tail retention, exact unchanged round-trip, a local float edit and symbol-index import. Windows CI compiles and executes it using Windows PowerShell `Add-Type`, and the build workflow also injects `PresetRecordCodec.cs` into the Windows application's .NET Framework project so the codec is compiled into the application assembly.
+`PresetCodecSelfTest.Run()` covers symbol mapping, marker identification, malformed and truncated records, malformed section markers, unknown-key preservation, tail retention, exact unchanged round-trip, local Boolean/float/text edits, create-new save behavior, and optional, duplicate, malformed, empty, or non-contiguous symbol indexes.
+
+The Windows workflow compiles and executes the self-test with the .NET SDK in a temporary nullable-enabled test project. It then injects `PresetRecordCodec.cs` and `PresetFileStore.cs` into the Windows application's .NET Framework 4.8 project and builds the application. The self-test and build are offline: they do not open a COM port, connect to Bluetooth, or send commands to an amplifier.
+
+A successful Windows build validates local parsing and editing only. It does not validate preset serialization for hardware, and it does not authorize any preset write, load, save, rename, or DSP parameter command to the amplifier.
 
 
 ## Windows local binary editor

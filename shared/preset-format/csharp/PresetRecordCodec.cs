@@ -1,3 +1,4 @@
+#nullable enable
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -20,7 +21,7 @@ namespace AmpAll.PresetFormat
         public byte[] RawPayload { get { return (byte[])_rawPayload.Clone(); } }
         public int Offset { get; private set; }
         public int EncodedLength { get; private set; }
-        public string SymbolName { get; internal set; }
+        public string? SymbolName { get; internal set; }
 
         internal PresetRecord(int key, ushort type, byte[] payload, int offset, int encodedLength)
         {
@@ -144,15 +145,15 @@ namespace AmpAll.PresetFormat
     public sealed class PresetBlock
     {
         public int BlockSymbolId { get; private set; }
-        public string BlockName { get; private set; }
+        public string? BlockName { get; private set; }
         public int FlowSymbolId { get; private set; }
-        public string FlowName { get; private set; }
+        public string? FlowName { get; private set; }
         public int StartRecordIndex { get; private set; }
         public int EndRecordIndexExclusive { get; private set; }
         public IList<PresetRecord> Records { get; private set; }
         public IList<PresetRecord> Parameters { get; private set; }
 
-        internal PresetBlock(int blockId, string blockName, int flowId, string flowName,
+        internal PresetBlock(int blockId, string? blockName, int flowId, string? flowName,
             int start, int end, IList<PresetRecord> records, IList<PresetRecord> parameters)
         {
             BlockSymbolId = blockId;
@@ -170,7 +171,7 @@ namespace AmpAll.PresetFormat
     {
         private readonly List<PresetRecord> _records;
         private readonly byte[] _trailingBytes;
-        private readonly IList<string> _symbolNames;
+        private readonly IList<string>? _symbolNames;
 
         public IList<PresetRecord> Records { get { return _records.AsReadOnly(); } }
         public IList<PresetBlock> Blocks { get { return BuildBlockViews(); } }
@@ -180,7 +181,7 @@ namespace AmpAll.PresetFormat
         public bool IsComplete { get; private set; }
         public int ParsedLength { get; private set; }
 
-        private PresetDocument(byte[] original, List<PresetRecord> records, byte[] trailing, bool complete, int parsedLength, IList<string> symbolNames)
+        private PresetDocument(byte[] original, List<PresetRecord> records, byte[] trailing, bool complete, int parsedLength, IList<string>? symbolNames)
         {
             _originalBytes = (byte[])original.Clone();
             _records = records;
@@ -190,7 +191,7 @@ namespace AmpAll.PresetFormat
             ParsedLength = parsedLength;
         }
 
-        public static PresetDocument Parse(byte[] bytes, IList<string> symbolNames)
+        public static PresetDocument Parse(byte[] bytes, IList<string>? symbolNames)
         {
             if (bytes == null) throw new ArgumentNullException("bytes");
             var records = new List<PresetRecord>();
@@ -239,12 +240,12 @@ namespace AmpAll.PresetFormat
         {
             var blocks = new List<PresetBlock>();
             int section = 0, start = -1, blockId = -1, flowId = -1;
-            string blockName = null, flowName = null;
+            string? blockName = null, flowName = null;
             for (int i = 0; i <= _records.Count; i++)
             {
                 bool atEnd = i == _records.Count;
-                var current = atEnd ? null : _records[i];
-                bool closesBlock = atEnd ||
+                PresetRecord? current = atEnd ? null : _records[i];
+                bool closesBlock = current == null ||
                     (current.Key == Int32.MinValue + 2) ||
                     (current.Key == Int32.MinValue && (!current.HasInt32 || current.Int32Value != 1)) ||
                     (current.Key == Int32.MinValue + 3 && section == 1);
@@ -256,7 +257,7 @@ namespace AmpAll.PresetFormat
                         start, i, slice, parameters));
                     start = -1;
                 }
-                if (atEnd) break;
+                if (current == null) break;
 
                 if (current.Key == Int32.MinValue)
                 {
@@ -279,7 +280,7 @@ namespace AmpAll.PresetFormat
             return blocks.AsReadOnly();
         }
 
-        private string ResolveMarkerName(int id)
+        private string? ResolveMarkerName(int id)
         {
             return id >= 0 && _symbolNames != null && id < _symbolNames.Count ? _symbolNames[id] : null;
         }
@@ -340,7 +341,7 @@ namespace AmpAll.PresetFormat
             return ReplaceRecord(index, _records[index].WithText(value));
         }
 
-        public PresetRecord FindParameter(string blockName, string parameterName)
+        public PresetRecord? FindParameter(string blockName, string parameterName)
         {
             var block = Blocks.FirstOrDefault(b => String.Equals(b.BlockName, blockName, StringComparison.Ordinal));
             return block == null ? null : block.Parameters.FirstOrDefault(p =>

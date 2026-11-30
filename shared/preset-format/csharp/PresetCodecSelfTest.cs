@@ -63,6 +63,7 @@ public static class PresetCodecSelfTest
 
         TestMalformedRecords(names);
         TestMalformedSectionMarker(names);
+        TestMissingSymbolIndex(source);
 
         var index = SymbolTableText.ParseIndex("0000;Gain\r\n0001;Delay\r\n0002;GuitarProc\r\n0003;TapeEcho\r\n");
         Assert(index.Count == 4 && index[3] == "TapeEcho", "Symbol index import");
@@ -87,6 +88,18 @@ public static class PresetCodecSelfTest
         }
         finally { Directory.Delete(tempDir, true); }
         return "PASS: record parse, malformed/truncated boundaries, unknown marker, tail preservation, exact round-trip, local float edit, symbol index.";
+    }
+
+    private static void TestMissingSymbolIndex(byte[] source)
+    {
+        // Symbol metadata is optional; raw records and structural views remain usable without it.
+        var doc = PresetDocument.Parse(source, null);
+        Assert(doc.Records[7].SymbolName == null, "Missing symbol index leaves parameter name unresolved");
+        Assert(doc.Blocks.Count == 1, "Missing symbol index preserves block structure");
+        Assert(doc.Blocks[0].BlockName == null && doc.Blocks[0].FlowName == null,
+            "Missing symbol index leaves block and flow names unresolved");
+        Assert(doc.FindParameter("GuitarProc", "Delay") == null,
+            "Named lookup safely returns no match without symbol metadata");
     }
 
     private static void TestMalformedRecords(IList<string> names)

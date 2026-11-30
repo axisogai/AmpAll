@@ -70,6 +70,7 @@ public static class PresetCodecSelfTest
 
         var index = SymbolTableText.ParseIndex("0000;Gain\r\n0001;Delay\r\n0002;GuitarProc\r\n0003;TapeEcho\r\n");
         Assert(index.Count == 4 && index[3] == "TapeEcho", "Symbol index import");
+        TestMalformedSymbolIndexes();
         string tempDir = Path.Combine(Path.GetTempPath(), "AmpAllPresetCodec-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(tempDir);
         try
@@ -90,7 +91,30 @@ public static class PresetCodecSelfTest
             Assert(refusedOverwrite, "Local save must never overwrite");
         }
         finally { Directory.Delete(tempDir, true); }
-        return "PASS: record parse, malformed/truncated boundaries, unknown marker, tail preservation, exact round-trip, local float edit, symbol index.";
+        return "PASS: record parse, malformed/truncated boundaries, unknown marker, tail preservation, exact round-trip, local float edit, optional/malformed symbol index.";
+    }
+
+    private static void TestMalformedSymbolIndexes()
+    {
+        bool duplicateRejected = false;
+        try { SymbolTableText.ParseIndex("0000;Gain\n0000;Delay\n"); }
+        catch (FormatException) { duplicateRejected = true; }
+        Assert(duplicateRejected, "Duplicate symbol IDs are rejected");
+
+        bool gapRejected = false;
+        try { SymbolTableText.ParseIndex("0000;Gain\n0002;GuitarProc\n"); }
+        catch (FormatException) { gapRejected = true; }
+        Assert(gapRejected, "Non-contiguous symbol IDs are rejected");
+
+        bool malformedRejected = false;
+        try { SymbolTableText.ParseIndex("0000;Gain\ninvalid;Delay\n"); }
+        catch (FormatException) { malformedRejected = true; }
+        Assert(malformedRejected, "Malformed symbol ID is rejected");
+
+        bool emptyRejected = false;
+        try { SymbolTableText.ParseIndex(String.Empty); }
+        catch (FormatException) { emptyRejected = true; }
+        Assert(emptyRejected, "Empty symbol index is rejected");
     }
 
     private static void TestMissingSymbolIndex(byte[] source)

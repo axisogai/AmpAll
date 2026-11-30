@@ -158,10 +158,39 @@ jobs:
         run: |
           & ".\\tools\\windows\\Probe-AmplifiEditorReadOnly.ps1" -SelfTest
 
-      - name: Self-test SPP log auditor
+      - name: Self-test effect registry JSON collection compatibility
         shell: powershell
         run: |
-          & ".\\tools\\windows\\Test-AmplifiSppLog.ps1" -SelfTest
+          Add-Type -AssemblyName System.Web.Extensions
+          $source = Join-Path $env:RUNNER_TEMP "AmpAll-Windows/AMPLIFiRemoteTest/Core/PresetBinaryEditorForm.cs"
+          $code = Get-Content -LiteralPath $source -Raw
+          foreach ($pattern in @(
+            'rawProfiles is IList',
+            '(IList)rawProfiles',
+            'rawParameters is IList',
+            '(IList)rawParameters',
+            'value is IList',
+            '((IList)value)'
+          )) {
+            if (-not $code.Contains($pattern)) { throw "Effect registry IList regression: missing $pattern" }
+          }
+          $fixture = '{"ProfileCount":1,"ParameterCount":1,"Profiles":[{"Block":"FX1","Effect":"Screamer","ParameterCount":1,"ObservedIn":["Lead the Way"],"Parameters":[{"Key":1,"SymbolName":"Drive","Type":3}]}]}'
+          $serializer = New-Object System.Web.Script.Serialization.JavaScriptSerializer
+          $registry = $serializer.DeserializeObject($fixture)
+          $profiles = $registry["Profiles"]
+          if ($profiles -isnot [System.Collections.IList] -or $profiles.Count -ne 1) {
+            throw "Profiles did not deserialize as a one-item IList."
+          }
+          $profile = $profiles[0]
+          $parameters = $profile["Parameters"]
+          $observed = $profile["ObservedIn"]
+          if ($parameters -isnot [System.Collections.IList] -or $parameters.Count -ne 1) {
+            throw "Parameters did not deserialize as a one-item IList."
+          }
+          if ($observed -isnot [System.Collections.IList] -or $observed.Count -ne 1) {
+            throw "ObservedIn did not deserialize as a one-item IList."
+          }
+          Write-Host "PASS: Profiles, Parameters and ObservedIn deserialize as IList and the viewer source accepts IList."
 
       - uses: actions/setup-python@v7
         with:

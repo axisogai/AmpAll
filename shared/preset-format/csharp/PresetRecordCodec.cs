@@ -358,7 +358,7 @@ namespace AmpAll.PresetFormat
             var map = new SortedDictionary<int, string>();
             using (var reader = new StringReader(text))
             {
-                string line;
+                string? line;
                 while ((line = reader.ReadLine()) != null)
                 {
                     if (String.IsNullOrWhiteSpace(line)) continue;

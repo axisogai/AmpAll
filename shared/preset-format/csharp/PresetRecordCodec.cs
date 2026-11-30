@@ -263,6 +263,10 @@ namespace AmpAll.PresetFormat
                 {
                     section = current.HasInt32 ? current.Int32Value : 0;
                 }
+                else if (current.Key == Int32.MinValue + 2)
+                {
+                    section = 0;
+                }
                 else if (current.Key == Int32.MinValue + 3 && section == 1)
                 {
                     start = i;

@@ -174,14 +174,42 @@ jobs:
           python tools/test_bsp.py
 
       - name: Self-test loss-preserving preset codec
-        shell: powershell
+        shell: pwsh
         run: |
-          Add-Type -Path @(
-            "shared/preset-format/csharp/PresetRecordCodec.cs",
-            "shared/preset-format/csharp/PresetFileStore.cs",
-            "shared/preset-format/csharp/PresetCodecSelfTest.cs"
-          )
-          [PresetCodecSelfTest]::Run()
+          $testRoot = Join-Path $env:RUNNER_TEMP "AmpAll-PresetCodecSelfTest"
+          New-Item -ItemType Directory -Force -Path $testRoot | Out-Null
+          Copy-Item "shared/preset-format/csharp/PresetRecordCodec.cs" $testRoot
+          Copy-Item "shared/preset-format/csharp/PresetFileStore.cs" $testRoot
+          Copy-Item "shared/preset-format/csharp/PresetCodecSelfTest.cs" $testRoot
+          @'
+          <Project Sdk="Microsoft.NET.Sdk">
+            <PropertyGroup>
+              <OutputType>Exe</OutputType>
+              <TargetFramework>net8.0</TargetFramework>
+              <Nullable>enable</Nullable>
+              <ImplicitUsings>disable</ImplicitUsings>
+              <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+            </PropertyGroup>
+            <ItemGroup>
+              <Compile Include="Program.cs" />
+              <Compile Include="PresetRecordCodec.cs" />
+              <Compile Include="PresetFileStore.cs" />
+              <Compile Include="PresetCodecSelfTest.cs" />
+            </ItemGroup>
+          </Project>
+          '@ | Set-Content -LiteralPath (Join-Path $testRoot "PresetCodecSelfTest.csproj") -Encoding UTF8
+          @'
+          using System;
+          internal static class Program
+          {
+              private static int Main()
+              {
+                  Console.WriteLine(PresetCodecSelfTest.Run());
+                  return 0;
+              }
+          }
+          '@ | Set-Content -LiteralPath (Join-Path $testRoot "Program.cs") -Encoding UTF8
+          dotnet run --project (Join-Path $testRoot "PresetCodecSelfTest.csproj") --configuration Release
 
       - uses: microsoft/setup-msbuild@v2
 

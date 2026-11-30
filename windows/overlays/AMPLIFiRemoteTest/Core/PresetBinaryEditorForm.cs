@@ -293,9 +293,9 @@ namespace AMPLIFiRemoteTest
             PresetDocument document, string path)
         {
             object rawProfiles;
-            if (!registry.TryGetValue("Profiles", out rawProfiles) || !(rawProfiles is ArrayList))
+            if (!registry.TryGetValue("Profiles", out rawProfiles) || !(rawProfiles is IList))
                 throw new FormatException("O campo Profiles deve ser uma lista.");
-            var profiles = (ArrayList)rawProfiles;
+            var profiles = (IList)rawProfiles;
             int declaredProfiles = ReadInt(registry, "ProfileCount");
             int declaredParameters = ReadInt(registry, "ParameterCount");
             if (profiles.Count != declaredProfiles)
@@ -310,9 +310,9 @@ namespace AMPLIFiRemoteTest
                 string block = ReadString(profile, "Block");
                 string effect = ReadString(profile, "Effect");
                 object rawParameters;
-                if (!profile.TryGetValue("Parameters", out rawParameters) || !(rawParameters is ArrayList))
+                if (!profile.TryGetValue("Parameters", out rawParameters) || !(rawParameters is IList))
                     throw new FormatException("Parameters deve ser uma lista em " + block + "/" + effect + ".");
-                var parameters = (ArrayList)rawParameters;
+                var parameters = (IList)rawParameters;
                 if (parameters.Count != ReadInt(profile, "ParameterCount"))
                     throw new FormatException("ParameterCount inválido em " + block + "/" + effect + ".");
                 string observed = ReadStringList(profile, "ObservedIn");
@@ -365,9 +365,9 @@ namespace AMPLIFiRemoteTest
         private static string ReadStringList(Dictionary<string, object> item, string key)
         {
             object value;
-            if (!item.TryGetValue(key, out value) || !(value is ArrayList))
+            if (!item.TryGetValue(key, out value) || !(value is IList))
                 throw new FormatException("Lista ausente ou inválida: " + key);
-            return String.Join("; ", ((ArrayList)value).Cast<object>()
+            return String.Join("; ", ((IList)value).Cast<object>()
                 .Select(x => Convert.ToString(x, CultureInfo.InvariantCulture)).ToArray());
         }
     }

@@ -29,7 +29,8 @@ namespace AMPLIFiRemoteTest
             RowHeadersVisible = false,
             EditMode = DataGridViewEditMode.EditOnEnter
         };
-        private readonly Label _status = new Label { AutoSize = true, Dock = DockStyle.Fill };
+        private readonly Label _status = new Label { AutoSize = false, Dock = DockStyle.Top, Height = 24, TextAlign = System.Drawing.ContentAlignment.MiddleLeft };
+        private readonly Label _diagnostics = new Label { AutoSize = false, Dock = DockStyle.Fill, TextAlign = System.Drawing.ContentAlignment.MiddleLeft };
         private PresetDocument _document = null!;
         private string _sourcePath = String.Empty;
         private bool _loading;
@@ -58,7 +59,8 @@ namespace AMPLIFiRemoteTest
             buttons.Controls.Add(close);
             header.Controls.Add(buttons, 1, 1);
             header.Controls.Add(new Label { Text = "Somente local:", AutoSize = true, ForeColor = System.Drawing.Color.DarkGreen, Anchor = AnchorStyles.Left }, 0, 1);
-            var footer = new Panel { Dock = DockStyle.Bottom, Height = 42, Padding = new Padding(8) };
+            var footer = new Panel { Dock = DockStyle.Bottom, Height = 66, Padding = new Padding(8) };
+            footer.Controls.Add(_diagnostics);
             footer.Controls.Add(_status);
             Controls.Add(_grid);
             Controls.Add(footer);
@@ -93,11 +95,13 @@ namespace AMPLIFiRemoteTest
             PopulateGrid();
             byte[] tail = _document.TrailingBytes;
             string tailHex = BitConverter.ToString(tail.Take(16).ToArray()).Replace("-", " ");
-            _status.Text = String.Format(CultureInfo.InvariantCulture,
-                "Arquivo: {0} | Índice: {1} | Registros: {2} | Offset analisado: {3}/{4} | Bytes restantes: {5} [{6}] | Blocos: {7} | {8}",
-                Path.GetFullPath(presetPath), Path.GetFullPath(symbolIndexPath), _document.Records.Count,
-                _document.ParsedLength, _document.OriginalBytes.Length, tail.Length, tailHex,
+            _diagnostics.Text = String.Format(CultureInfo.InvariantCulture,
+                "Registros: {0} | Analisado: {1}/{2} bytes | Restantes: {3} [{4}] | Blocos: {5} | {6}",
+                _document.Records.Count, _document.ParsedLength, _document.OriginalBytes.Length, tail.Length, tailHex,
                 _document.Blocks.Count, _canEdit ? "EDIÇÃO LOCAL HABILITADA" : "SOMENTE LEITURA: estrutura incompleta; edição e salvamento bloqueados.");
+            _status.Text = "Preset: " + Path.GetFileName(presetPath) + " | Índice: " + Path.GetFileName(symbolIndexPath);
+            var pathTip = new ToolTip();
+            pathTip.SetToolTip(_status, "Arquivo: " + Path.GetFullPath(presetPath) + Environment.NewLine + "Índice: " + Path.GetFullPath(symbolIndexPath));
             if (!_canEdit)
                 MessageBox.Show(this, _status.Text + "\n\nO conteúdo reconhecido permanece visível, mas não será alterado.",
                     "Diagnóstico de leitura — AmpAll", MessageBoxButtons.OK, MessageBoxIcon.Warning);

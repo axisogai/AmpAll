@@ -232,6 +232,14 @@ namespace AMPLIFiRemoteTest
 
         private void ConfirmDiscardUnsavedChanges(object? sender, FormClosingEventArgs e)
         {
+            // Commit an active grid edit before checking the dirty flag. Otherwise,
+            // closing the form while a cell is still being edited could bypass the warning.
+            if (_grid.IsCurrentCellInEditMode)
+            {
+                _grid.EndEdit();
+                _grid.CommitEdit(DataGridViewDataErrorContexts.Commit);
+            }
+            Validate();
             if (!_hasUnsavedChanges) return;
             DialogResult choice = MessageBox.Show(this,
                 "Existem alterações que ainda não foram salvas em um novo arquivo.\n\nDeseja descartar essas alterações e fechar o editor?",

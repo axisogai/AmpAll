@@ -35,6 +35,7 @@ namespace AMPLIFiRemoteTest
         private string _sourcePath = String.Empty;
         private bool _loading;
         private bool _canEdit;
+        private bool _hasUnsavedChanges;
         private readonly Button _saveButton = new Button { Text = "Salvar como novo arquivo...", AutoSize = true };
         private readonly Button _registryButton = new Button { Text = "Catálogo de efeitos JSON...", AutoSize = true };
 
@@ -76,7 +77,15 @@ namespace AMPLIFiRemoteTest
             save.Click += (_, _) => SaveAsNewFile();
             _registryButton.Click += (_, _) => OpenEffectRegistry();
             close.Click += (_, _) => Close();
-            _name.TextChanged += (_, _) => { if (!_loading) _status.Text = "Nome alterado em memória. Salve como um novo arquivo para persistir."; };
+            FormClosing += ConfirmDiscardUnsavedChanges;
+            _name.TextChanged += (_, _) =>
+            {
+                if (!_loading)
+                {
+                    _hasUnsavedChanges = true;
+                    _status.Text = "Nome alterado em memória. Salve como um novo arquivo para persistir.";
+                }
+            };
             _grid.CellEndEdit += GridCellEndEdit;
 
             LoadDocument(presetPath, symbolIndexPath);
@@ -183,6 +192,7 @@ namespace AMPLIFiRemoteTest
                 else return;
 
                 _document = _document.ReplaceRecord(recordIndex, replacement);
+                _hasUnsavedChanges = true;
                 _status.Text = "Alteração em memória. O arquivo original permanece intacto; use Salvar como novo arquivo.";
             }
             catch (Exception ex)
@@ -220,6 +230,15 @@ namespace AMPLIFiRemoteTest
             }
         }
 
+        private void ConfirmDiscardUnsavedChanges(object? sender, FormClosingEventArgs e)
+        {
+            if (!_hasUnsavedChanges) return;
+            DialogResult choice = MessageBox.Show(this,
+                "Existem alterações que ainda não foram salvas em um novo arquivo.\n\nDeseja descartar essas alterações e fechar o editor?",
+                "Alterações não salvas", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
+            if (choice != DialogResult.Yes) e.Cancel = true;
+        }
+
         private void SaveAsNewFile()
         {
             if (!_canEdit)
@@ -244,6 +263,7 @@ namespace AMPLIFiRemoteTest
                 {
                     if (dialog.ShowDialog(this) != DialogResult.OK) return;
                     PresetFileStore.SaveNewFile(output, dialog.FileName);
+                    _hasUnsavedChanges = false;
                     _status.Text = "Nova cópia salva: " + dialog.FileName;
                     MessageBox.Show(this, "Preset salvo em um novo arquivo local.\nO arquivo original não foi sobrescrito e nada foi enviado ao amplificador.",
                         "Salvamento concluído", MessageBoxButtons.OK, MessageBoxIcon.Information);

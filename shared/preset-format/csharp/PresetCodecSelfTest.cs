@@ -133,6 +133,7 @@ public static class PresetCodecSelfTest
         catch (InvalidOperationException) { wrongTypeFloatRejected = true; }
         Assert(wrongTypeFloatRejected, "Float edit rejects a non-float record");
 
+        TestPrimitiveTypeEdits();
         TestMalformedRecords(names);
         TestMalformedSectionMarker(names);
         TestSectionEndResetsSection(names);
@@ -185,6 +186,59 @@ public static class PresetCodecSelfTest
         }
         finally { Directory.Delete(tempDir, true); }
         return "PASS: record parse, malformed/truncated boundaries, unknown marker, tail preservation, exact round-trip, local float edit, optional/malformed symbol index.";
+    }
+
+
+    private static void TestPrimitiveTypeEdits()
+    {
+        var bytes = new List<byte>();
+        Add(bytes, 10, 1, BitConverter.GetBytes(1));
+        Add(bytes, 11, 2, BitConverter.GetBytes(Int32.MinValue));
+        Add(bytes, 12, 7, BitConverter.GetBytes(unchecked((int)0x89ABCDEF)));
+        Add(bytes, 13, 4, Encoding.ASCII.GetBytes("Original\0"));
+        var source = bytes.ToArray();
+        var doc = PresetDocument.Parse(source, null);
+        Assert(doc.IsComplete && doc.Records.Count == 4, "Primitive type fixture parses completely");
+
+        var boolFalse = doc.ReplaceRecord(0, doc.Records[0].WithBoolean(false));
+        var boolFalseParsed = PresetDocument.Parse(boolFalse.ToByteArray(), null);
+        Assert(boolFalseParsed.Records[0].BooleanValue == false &&
+            Equal(boolFalseParsed.Records[0].RawPayload, BitConverter.GetBytes(0)),
+            "Boolean false is serialized as canonical zero");
+        var boolTrue = doc.ReplaceRecord(0, doc.Records[0].WithBoolean(true));
+        var boolTrueParsed = PresetDocument.Parse(boolTrue.ToByteArray(), null);
+        Assert(boolTrueParsed.Records[0].BooleanValue &&
+            Equal(boolTrueParsed.Records[0].RawPayload, BitConverter.GetBytes(1)),
+            "Boolean true is serialized as canonical one");
+
+        var intMin = doc.ReplaceRecord(1, doc.Records[1].WithInt32(Int32.MinValue));
+        var intMax = intMin.ReplaceRecord(1, intMin.Records[1].WithInt32(Int32.MaxValue));
+        var intParsed = PresetDocument.Parse(intMax.ToByteArray(), null);
+        Assert(intParsed.Records[1].Int32Value == Int32.MaxValue,
+            "Int32 maximum survives edit, serialization and parse");
+        var intMinParsed = PresetDocument.Parse(intMin.ToByteArray(), null);
+        Assert(intMinParsed.Records[1].Int32Value == Int32.MinValue,
+            "Int32 minimum survives edit, serialization and parse");
+
+        var enumValue = unchecked((int)0xFEDCBA98);
+        var enumEdit = doc.ReplaceRecord(2, doc.Records[2].WithEnum(enumValue));
+        var enumParsed = PresetDocument.Parse(enumEdit.ToByteArray(), null);
+        Assert(enumParsed.Records[2].IsEnum && enumParsed.Records[2].Int32Value == enumValue,
+            "Enum edit preserves the complete signed 32-bit payload");
+
+        var shortText = doc.ReplaceRecord(3, doc.Records[3].WithText("X"));
+        var shortParsed = PresetDocument.Parse(shortText.ToByteArray(), null);
+        Assert(shortParsed.Records[3].TextValue == "X" &&
+            shortParsed.Records[3].RawPayload[shortParsed.Records[3].RawPayload.Length - 1] == 0,
+            "Short text edit remains NUL terminated");
+        var longText = shortText.ReplaceRecord(3, shortText.Records[3].WithText("A longer local label"));
+        var longParsed = PresetDocument.Parse(longText.ToByteArray(), null);
+        Assert(longParsed.Records[3].TextValue == "A longer local label",
+            "Long text edit survives variable-length serialization and parse");
+        Assert(longParsed.Records[3].Offset == longParsed.Records[2].Offset + longParsed.Records[2].EncodedLength,
+            "Record offsets remain contiguous after primitive text resizing");
+        Assert(Equal(doc.ToByteArray(), source),
+            "Primitive edits do not mutate the original document");
     }
 
     private static void TestMalformedSymbolIndexes()

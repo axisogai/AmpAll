@@ -406,6 +406,81 @@ function Get-Crc32([byte[]]$Data) {
 }
 
 
+function Get-FirmwareVersion($Record, [string]$Label) {
+    if ($null -eq $Record -or $null -eq $Record.Data -or $Record.Data.Length -lt 4) {
+        throw "$Label GET_VERSION não retornou os quatro bytes da versão."
+    }
+    return [BitConverter]::ToUInt32($Record.Data, 0)
+}
+
+function Get-Sha256Hex([string]$Path) {
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { throw "Arquivo da captura ausente: $Path" }
+    return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToUpperInvariant()
+}
+
+function New-CaptureManifest(
+    [string]$Folder,
+    [string]$PortName,
+    [uint32]$LibrarianVersion,
+    [uint32]$EditorVersion,
+    [int]$SymbolCount,
+    [uint32]$SymbolCrc32,
+    [string]$SymbolRawPath,
+    [string]$SymbolTextPath,
+    $PresetInfo
+) {
+    if ($LibrarianVersion -ne $EditorVersion) {
+        throw ("Firmware divergente entre serviços: Librarian=0x{0:X8}; Editor=0x{1:X8}. Manifesto não criado." -f $LibrarianVersion,$EditorVersion)
+    }
+    if ($SymbolCount -lt 1) { throw 'Contagem de símbolos inválida para o manifesto.' }
+    if ($null -eq $PresetInfo -or [string]::IsNullOrWhiteSpace($PresetInfo.RawPath)) {
+        throw 'Metadados do preset ativo ausentes; manifesto não criado.'
+    }
+
+    $root = [IO.Path]::GetFullPath($Folder).TrimEnd([IO.Path]::DirectorySeparatorChar)
+    foreach ($path in @($SymbolRawPath,$SymbolTextPath,$PresetInfo.RawPath)) {
+        if (-not [String]::Equals([IO.Path]::GetFullPath((Split-Path -Parent $path)).TrimEnd([IO.Path]::DirectorySeparatorChar),
+                $root,[StringComparison]::OrdinalIgnoreCase)) {
+            throw 'Todos os arquivos vinculados pelo manifesto devem estar na mesma pasta.'
+        }
+    }
+
+    $stamp = Get-Date -Format 'yyyyMMdd_HHmmss'
+    $manifestPath = Join-Path $root ("AmpAll_CaptureManifest_{0}.txt" -f $stamp)
+    $symbolRaw = Get-Item -LiteralPath $SymbolRawPath
+    $symbolText = Get-Item -LiteralPath $SymbolTextPath
+    $preset = Get-Item -LiteralPath $PresetInfo.RawPath
+    $lines = @(
+        'SchemaVersion=1'
+        "CaptureUtc=$([DateTime]::UtcNow.ToString('o',[Globalization.CultureInfo]::InvariantCulture))"
+        "ComPort=$PortName"
+        'ActivePresetIndex=-1'
+        ("LibrarianFirmware=0x{0:X8}" -f $LibrarianVersion)
+        ("EditorFirmware=0x{0:X8}" -f $EditorVersion)
+        "FirmwareVersionUInt32=$LibrarianVersion"
+        "SymbolCount=$SymbolCount"
+        ("SymbolTableCrc32=0x{0:X8}" -f $SymbolCrc32)
+        "PresetFile=$($preset.Name)"
+        "PresetLength=$($preset.Length)"
+        "PresetSha256=$(Get-Sha256Hex $PresetInfo.RawPath)"
+        "SymbolTableRawFile=$($symbolRaw.Name)"
+        "SymbolTableRawLength=$($symbolRaw.Length)"
+        "SymbolTableRawSha256=$(Get-Sha256Hex $SymbolRawPath)"
+        "SymbolIndexFile=$($symbolText.Name)"
+        "SymbolIndexLength=$($symbolText.Length)"
+        "SymbolIndexSha256=$(Get-Sha256Hex $SymbolTextPath)"
+    )
+    $content = $lines -join [Environment]::NewLine
+    $stream = [IO.File]::Open($manifestPath,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
+    try {
+        $bytes = [Text.UTF8Encoding]::new($true).GetBytes($content + [Environment]::NewLine)
+        $stream.Write($bytes,0,$bytes.Length)
+        $stream.Flush($true)
+    } finally { $stream.Dispose() }
+
+    return [pscustomobject]@{ Path=$manifestPath; FirmwareVersion=$LibrarianVersion; PresetSha256=(Get-Sha256Hex $PresetInfo.RawPath) }
+}
+
 function Get-PresetDecodeReport([byte[]]$Body, [string[]]$SymbolNames) {
     $lines = New-Object 'System.Collections.Generic.List[string]'
     $offset = 0; $recordCount = 0; $hasSection = $false; $hasMagic = $false; $hasSectionEnd = $false
@@ -505,9 +580,11 @@ function Save-LivePreset($Response, [string[]]$SymbolNames) {
     # UTF-8 with BOM keeps Portuguese accents readable in Windows PowerShell/Notepad.
     [IO.File]::WriteAllText($reportPath,$report,[Text.UTF8Encoding]::new($true))
     if (-not $decoded.IsValid) { throw "Bytes brutos preservados em $rawPath; estrutura ainda não validada. Consulte $reportPath." }
+    $sha256 = (Get-FileHash -LiteralPath $rawPath -Algorithm SHA256).Hash.ToUpperInvariant()
     Write-Host "[LIVE PRESET] $($body.Length) bytes; $($decoded.RecordCount) registros; cauda=$($decoded.TailBytes)."
     Write-Host "[LIVE PRESET RAW] $rawPath"
     Write-Host "[LIVE PRESET REPORT] $reportPath"
+    return [pscustomobject]@{ RawPath=$rawPath; ReportPath=$reportPath; Length=$body.Length; Sha256=$sha256 }
 }
 
 function Run-Probe {
@@ -566,7 +643,8 @@ function Run-Probe {
         }
 
         Write-Host '[LIBRARIAN HELLO] recebido.'
-        Show-Query $script:Librarian 1 'Librarian GET_VERSION' | Out-Null
+        $librarianVersionRecord = Show-Query $script:Librarian 1 'Librarian GET_VERSION'
+        $librarianVersion = Get-FirmwareVersion $librarianVersionRecord 'Librarian'
         Show-Query $script:Librarian 5 'Librarian GET_NUM_PRESETS' | Out-Null
 
         $sizeRecord = Show-Query $script:Librarian 2 'Librarian GET_SYMBOL_TABLE_SIZE'
@@ -629,7 +707,11 @@ function Run-Probe {
         }
         Write-Host '[HANDSHAKE] Librarian aceitou a tabela de símbolos.'
 
-        Show-Query $script:Editor 1 'Editor GET_VERSION' | Out-Null
+        $editorVersionRecord = Show-Query $script:Editor 1 'Editor GET_VERSION'
+        $editorVersion = Get-FirmwareVersion $editorVersionRecord 'Editor'
+        if ($editorVersion -ne $librarianVersion) {
+            throw ("Firmware divergente entre serviços: Librarian=0x{0:X8}; Editor=0x{1:X8}. Captura abortada." -f $librarianVersion,$editorVersion)
+        }
         $editorHandshake = Send-Command $script:Editor 4 $crcArgs 4000
         if ($null -eq $editorHandshake) {
             Write-Host '[HANDSHAKE] Editor: timeout sem resposta.'
@@ -652,7 +734,10 @@ function Run-Probe {
         if ($liveCommand -ne '0B00000004000000FFFFFFFF') { throw "Vetor GET_PRESET_FILE(-1) inesperado: $liveCommand" }
         Write-Host "[LIVE PRESET TX] GET_PRESET_FILE 0x0B, índice -1; $liveCommand"
         $liveRecord=Send-Command $script:Librarian 0x0B $liveIndex 15000
-        Save-LivePreset $liveRecord $names
+        $presetInfo = Save-LivePreset $liveRecord $names
+        $manifest = New-CaptureManifest $symbolFolder $Port $librarianVersion $editorVersion $symbolCount $crc $symbolRawPath $symbolTextPath $presetInfo
+        Write-Host "[CAPTURE MANIFEST] $($manifest.Path)"
+        Write-Host "[CAPTURE MANIFEST] Preset SHA256=$($manifest.PresetSha256); firmware=0x$('{0:X8}' -f $manifest.FirmwareVersion); índice e preset vinculados por hashes da mesma sessão."
         Write-Host '[LIMIT] Timbre ativo lido e validado. Nenhum slot salvo foi consultado; nada foi carregado/gravado; nenhum parâmetro foi alterado.'
     }
     finally {
@@ -761,7 +846,59 @@ if ($SelfTest) {
     Process-RecordBytes $badSvc $badHeader
     if (-not $badSvc.Broken) { throw 'Parser não rejeitou tamanho de registro excessivo.' }
 
-    Write-Host 'SELF-TEST OK: CRC16/CRC32, CONNECT, hello, RSMC, GET_PRESET_FILE(-1), resposta fragmentada e registro malformado.'
+    # Synthetic manifest round-trip: no serial port, no hardware, and no live files.
+    $manifestTestFolder = Join-Path ([IO.Path]::GetTempPath()) ("AmpAllManifestSelfTest_" + [Guid]::NewGuid().ToString('N'))
+    [void][IO.Directory]::CreateDirectory($manifestTestFolder)
+    try {
+        $testPreset = Join-Path $manifestTestFolder 'preset.bin'
+        $testSymbolsRaw = Join-Path $manifestTestFolder 'symbols.bin'
+        $testSymbolsText = Join-Path $manifestTestFolder 'symbols.txt'
+        [IO.File]::WriteAllBytes($testPreset,[byte[]](1,2,3,4,5))
+        [IO.File]::WriteAllBytes($testSymbolsRaw,[byte[]](9,8,7,6))
+        [IO.File]::WriteAllText($testSymbolsText,("0000;Gain" + [Environment]::NewLine + "0001;Drive"),[Text.UTF8Encoding]::new($true))
+        $testPresetInfo = [pscustomobject]@{ RawPath=$testPreset; ReportPath=''; Length=5; Sha256=(Get-Sha256Hex $testPreset) }
+        $testManifest = New-CaptureManifest $manifestTestFolder 'COM_TEST' ([uint32]0x02600000) ([uint32]0x02600000) 2 ([uint32]0x12345678) $testSymbolsRaw $testSymbolsText $testPresetInfo
+        $manifestText = [IO.File]::ReadAllText($testManifest.Path,[Text.Encoding]::UTF8)
+        $manifestMap = @{}
+        foreach ($line in ($manifestText -split "\r?\n")) {
+            if ($line -match '^([^=]+)=(.*)
+    Write-Host 'Nenhuma porta COM foi aberta e nenhum byte foi enviado.'
+    return
+}
+
+if ([string]::IsNullOrWhiteSpace($LogPath)) {
+    $LogPath = Join-Path $PSScriptRoot ("AmpAll_EditorProbe_{0}.txt" -f (Get-Date -Format 'yyyyMMdd_HHmmss'))
+}
+ $script:LogPath = $LogPath
+Write-Host "Relatório: $LogPath"
+Start-Transcript -Path $LogPath -Force | Out-Null
+try {
+    Run-Probe
+}
+finally {
+    Stop-Transcript | Out-Null
+}
+) { $manifestMap[$matches[1]] = $matches[2] }
+        }
+        if ($manifestMap.SchemaVersion -ne '1' -or $manifestMap.ActivePresetIndex -ne '-1' -or
+            $manifestMap.PresetFile -ne 'preset.bin' -or $manifestMap.SymbolIndexFile -ne 'symbols.txt' -or
+            $manifestMap.PresetSha256 -ne (Get-Sha256Hex $testPreset) -or
+            $manifestMap.SymbolIndexSha256 -ne (Get-Sha256Hex $testSymbolsText) -or
+            $manifestMap.SymbolTableRawSha256 -ne (Get-Sha256Hex $testSymbolsRaw) -or
+            $manifestMap.LibrarianFirmware -ne '0x02600000' -or
+            $manifestMap.EditorFirmware -ne '0x02600000') {
+            throw 'Capture manifest self-test failed: fields or SHA256 bindings do not match.'
+        }
+        $mismatchRejected = $false
+        try {
+            New-CaptureManifest $manifestTestFolder 'COM_TEST' ([uint32]0x02600000) ([uint32]0x02600001) 2 ([uint32]0x12345678) $testSymbolsRaw $testSymbolsText $testPresetInfo | Out-Null
+        } catch { $mismatchRejected = $true }
+        if (-not $mismatchRejected) { throw 'Capture manifest accepted mismatched service firmware versions.' }
+    } finally {
+        Remove-Item -LiteralPath $manifestTestFolder -Recurse -Force
+    }
+
+    Write-Host 'SELF-TEST OK: CRC16/CRC32, CONNECT, hello, RSMC, GET_PRESET_FILE(-1), resposta fragmentada e registro malformado e manifesto de proveniência.'
     Write-Host 'Nenhuma porta COM foi aberta e nenhum byte foi enviado.'
     return
 }

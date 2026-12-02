@@ -17,6 +17,7 @@ This is the first shared-runtime implementation of the AMPLIFi active-preset rec
 - Supports local preset renaming without changing the source file.
 - Re-encodes edited records while preserving unknown records and the unparsed tail. An unchanged parse returns the original byte array exactly.
 - Imports the exported `NNNN;SymbolName` symbol index without normalizing spelling.
+- The public `PresetDocument.Parse` API is inspection-only and returns a read-only document because raw parsing cannot establish file provenance. Application editing must use `PresetFileStore.Load`; its internal parser path is followed by manifest verification.
 - `PresetFileStore.Load` requires a same-folder capture manifest that binds the active preset, text symbol index, and raw symbol table from one probe session. It verifies exact filenames, lengths, SHA-256 hashes, the raw symbol table CRC32, symbol count, active preset index (`-1`), and matching Editor/Librarian firmware versions. Missing, ambiguous, or invalid provenance leaves the document readable but not editable or saveable; model-level edit and save APIs enforce this gate.
 - Resolves a symbol ID only when its name is non-empty and unique in the supplied index; duplicate names, empty entries, and out-of-range IDs remain unresolved and are exposed through `SymbolResolutionIssues` rather than guessed.
 

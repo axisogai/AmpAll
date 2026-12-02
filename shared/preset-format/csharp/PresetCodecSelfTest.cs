@@ -520,6 +520,38 @@ public static class PresetCodecSelfTest
         var wrongBlockType = PresetDocument.Parse(wrongBlockTypeBytes.ToArray(), names);
         Assert(wrongBlockType.IsComplete && !wrongBlockType.IsStructurallyValid,
             "BLOCK marker with non-enum payload is byte-complete but structurally invalid");
+
+        var wrongFlowBytes = new List<byte>();
+        Add(wrongFlowBytes, Int32.MinValue, 2, BitConverter.GetBytes(1));
+        Add(wrongFlowBytes, Int32.MinValue + 3, 7, BitConverter.GetBytes(2));
+        Add(wrongFlowBytes, Int32.MinValue + 5, 2, BitConverter.GetBytes(3));
+        Add(wrongFlowBytes, Int32.MinValue + 2, 0, new byte[0]);
+        Assert(!PresetDocument.Parse(wrongFlowBytes.ToArray(), names).IsStructurallyValid,
+            "FLOW marker with non-enum payload is invalid");
+
+        var wrongEndBytes = new List<byte>();
+        Add(wrongEndBytes, Int32.MinValue, 2, BitConverter.GetBytes(1));
+        Add(wrongEndBytes, Int32.MinValue + 3, 7, BitConverter.GetBytes(2));
+        Add(wrongEndBytes, Int32.MinValue + 2, 2, BitConverter.GetBytes(0));
+        Assert(!PresetDocument.Parse(wrongEndBytes.ToArray(), names).IsStructurallyValid,
+            "SECTION_END marker with a payload is invalid");
+
+        var multiBlockBytes = new List<byte>();
+        Add(multiBlockBytes, Int32.MinValue, 2, BitConverter.GetBytes(1));
+        Add(multiBlockBytes, Int32.MinValue + 3, 7, BitConverter.GetBytes(2));
+        Add(multiBlockBytes, Int32.MinValue + 5, 7, BitConverter.GetBytes(3));
+        Add(multiBlockBytes, Int32.MinValue + 6, 2, BitConverter.GetBytes(2));
+        Add(multiBlockBytes, 0, 3, BitConverter.GetBytes(0.5f));
+        Add(multiBlockBytes, unchecked((int)0x80000004), 0, new byte[0]);
+        Add(multiBlockBytes, 1, 1, BitConverter.GetBytes(1));
+        Add(multiBlockBytes, Int32.MinValue + 3, 7, BitConverter.GetBytes(4));
+        Add(multiBlockBytes, Int32.MinValue + 5, 7, BitConverter.GetBytes(3));
+        Add(multiBlockBytes, Int32.MinValue + 6, 2, BitConverter.GetBytes(1));
+        Add(multiBlockBytes, 2, 3, BitConverter.GetBytes(0.25f));
+        Add(multiBlockBytes, Int32.MinValue + 2, 0, new byte[0]);
+        var multiBlock = PresetDocument.Parse(multiBlockBytes.ToArray(), names);
+        Assert(multiBlock.IsStructurallyValid && multiBlock.Blocks.Count == 2,
+            "PARAM_COUNT is checked independently for each block and unknown negative markers are not counted");
     }
 
     private static byte[] CreateDspCountFixture(int declaredCount, bool placeCountAfterParameters, ushort countType)

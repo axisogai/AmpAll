@@ -95,7 +95,7 @@ namespace AMPLIFiRemoteTest
         {
             _document = PresetFileStore.Load(presetPath, symbolIndexPath);
             _sourcePath = presetPath;
-            _canEdit = _document.IsComplete;
+            _canEdit = _document.CanEdit;
             _loading = true;
             _name.Text = _document.Name;
             _name.ReadOnly = !_canEdit;
@@ -107,7 +107,10 @@ namespace AMPLIFiRemoteTest
             _diagnostics.Text = String.Format(CultureInfo.InvariantCulture,
                 "Registros: {0} | Analisado: {1}/{2} bytes | Restantes: {3} [{4}] | Blocos: {5} | {6}",
                 _document.Records.Count, _document.ParsedLength, _document.OriginalBytes.Length, tail.Length, tailHex,
-                _document.Blocks.Count, _canEdit ? "EDIÇÃO LOCAL HABILITADA" : "SOMENTE LEITURA: estrutura incompleta; edição e salvamento bloqueados.");
+                _document.Blocks.Count, _canEdit ? "EDIÇÃO LOCAL HABILITADA" :
+                    "SOMENTE LEITURA: arquivo incompleto ou estrutura inconsistente; edição e salvamento bloqueados.");
+            if (_document.StructureIssues.Count > 0)
+                _diagnostics.Text += " | " + String.Join(" ", _document.StructureIssues);
             _status.Text = "Preset: " + Path.GetFileName(presetPath) + " | Índice: " + Path.GetFileName(symbolIndexPath);
             var pathTip = new ToolTip();
             pathTip.SetToolTip(_status, "Arquivo: " + Path.GetFullPath(presetPath) + Environment.NewLine + "Índice: " + Path.GetFullPath(symbolIndexPath));
@@ -251,7 +254,7 @@ namespace AMPLIFiRemoteTest
         {
             if (!_canEdit)
             {
-                MessageBox.Show(this, "Salvamento bloqueado: o arquivo não foi completamente analisado. Consulte o diagnóstico de leitura.",
+                MessageBox.Show(this, "Salvamento bloqueado: o arquivo está incompleto ou possui inconsistências estruturais. Consulte o diagnóstico de leitura.",
                     "Somente leitura", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }

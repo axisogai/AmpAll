@@ -182,6 +182,7 @@ namespace AmpAll.PresetFormat
         private readonly List<PresetRecord> _records;
         private readonly byte[] _trailingBytes;
         private readonly IList<string>? _symbolNames;
+        private readonly IDictionary<int, string> _uniqueSymbolNames;
 
         public IList<PresetRecord> Records { get { return _records.AsReadOnly(); } }
         public IList<PresetBlock> Blocks { get { return BuildBlockViews(); } }
@@ -191,6 +192,7 @@ namespace AmpAll.PresetFormat
         public bool IsComplete { get; private set; }
         public int PresetNameRecordIndex { get; private set; }
         public IList<string> StructureIssues { get; private set; }
+        public IList<string> SymbolResolutionIssues { get; private set; }
         public bool IsStructurallyValid { get { return StructureIssues.Count == 0; } }
         public bool CanEdit { get { return IsComplete && IsStructurallyValid; } }
         public int ParsedLength { get; private set; }
@@ -201,6 +203,8 @@ namespace AmpAll.PresetFormat
             _records = records;
             _trailingBytes = (byte[])trailing.Clone();
             _symbolNames = symbolNames == null ? null : new List<string>(symbolNames).AsReadOnly();
+            _uniqueSymbolNames = BuildUniqueSymbolMap(_symbolNames);
+            SymbolResolutionIssues = BuildSymbolResolutionIssues(records, _symbolNames, _uniqueSymbolNames);
             IsComplete = complete;
             PresetNameRecordIndex = FindPresetNameRecordIndex(records);
             StructureIssues = ValidateStructure(records);
@@ -346,9 +350,64 @@ namespace AmpAll.PresetFormat
             return issues.AsReadOnly();
         }
 
+        private static IDictionary<int, string> BuildUniqueSymbolMap(IList<string>? symbolNames)
+        {
+            var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+            if (symbolNames != null)
+            {
+                for (int i = 0; i < symbolNames.Count; i++)
+                {
+                    string name = symbolNames[i];
+                    if (String.IsNullOrEmpty(name)) continue;
+                    int count;
+                    counts[name] = counts.TryGetValue(name, out count) ? count + 1 : 1;
+                }
+            }
+            var unique = new Dictionary<int, string>();
+            if (symbolNames != null)
+            {
+                for (int i = 0; i < symbolNames.Count; i++)
+                {
+                    string name = symbolNames[i];
+                    int count;
+                    if (!String.IsNullOrEmpty(name) && counts.TryGetValue(name, out count) && count == 1)
+                        unique.Add(i, name);
+                }
+            }
+            return unique;
+        }
+
+        private static IList<string> BuildSymbolResolutionIssues(IList<PresetRecord> records,
+            IList<string>? symbolNames, IDictionary<int, string> uniqueSymbols)
+        {
+            var issues = new List<string>();
+            if (symbolNames == null)
+                issues.Add("No symbol index was supplied; symbol IDs remain unresolved.");
+            else
+            {
+                var seen = new HashSet<string>(StringComparer.Ordinal);
+                var reportedDuplicates = new HashSet<string>(StringComparer.Ordinal);
+                for (int i = 0; i < symbolNames.Count; i++)
+                {
+                    string name = symbolNames[i];
+                    if (String.IsNullOrEmpty(name))
+                        issues.Add("Symbol index entry " + i.ToString(CultureInfo.InvariantCulture) + " has an empty name.");
+                    else if (!seen.Add(name) && reportedDuplicates.Add(name))
+                        issues.Add("Symbol name '" + name + "' occurs more than once; all IDs for this name remain unresolved.");
+                }
+                var unresolved = records.Where(r => r.Key >= 0 && !uniqueSymbols.ContainsKey(r.Key))
+                    .Select(r => r.Key).Distinct().OrderBy(k => k);
+                foreach (int key in unresolved)
+                    issues.Add("Preset uses symbol ID " + key.ToString(CultureInfo.InvariantCulture) +
+                        " with no unique non-empty name in the supplied index.");
+            }
+            return issues.AsReadOnly();
+        }
+
         public static PresetDocument Parse(byte[] bytes, IList<string>? symbolNames)
         {
             if (bytes == null) throw new ArgumentNullException("bytes");
+            var uniqueSymbols = BuildUniqueSymbolMap(symbolNames);
             var records = new List<PresetRecord>();
             int offset = 0;
             bool complete = true;
@@ -381,7 +440,8 @@ namespace AmpAll.PresetFormat
                 offset += payloadLength;
 
                 var record = new PresetRecord(key, type, payload, start, offset - start);
-                if (key >= 0 && symbolNames != null && key < symbolNames.Count) record.SymbolName = symbolNames[key];
+                string resolvedName;
+                if (key >= 0 && uniqueSymbols.TryGetValue(key, out resolvedName)) record.SymbolName = resolvedName;
                 records.Add(record);
             }
 
@@ -441,7 +501,8 @@ namespace AmpAll.PresetFormat
 
         private string? ResolveMarkerName(int id)
         {
-            return id >= 0 && _symbolNames != null && id < _symbolNames.Count ? _symbolNames[id] : null;
+            string name;
+            return id >= 0 && _uniqueSymbolNames.TryGetValue(id, out name) ? name : null;
         }
 
         public PresetDocument ReplaceRecord(int index, PresetRecord replacement)
@@ -555,6 +616,9 @@ namespace AmpAll.PresetFormat
                 }
             }
             if (map.Count == 0) throw new FormatException("Symbol index is empty.");
+            foreach (var entry in map)
+                if (String.IsNullOrEmpty(entry.Value))
+                    throw new FormatException("Symbol index entry " + entry.Key.ToString(CultureInfo.InvariantCulture) + " has an empty name.");
             for (int i = 0; i < map.Count; i++) if (!map.ContainsKey(i)) throw new FormatException("Symbol index is not contiguous at ID " + i);
             return map.Values.ToList().AsReadOnly();
         }

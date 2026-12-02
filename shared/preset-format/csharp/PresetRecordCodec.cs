@@ -304,6 +304,10 @@ namespace AmpAll.PresetFormat
             if (replacement == null) throw new ArgumentNullException("replacement");
             if (!IsComplete)
                 throw new InvalidOperationException("Incomplete preset documents are read-only and cannot be modified.");
+            if (index < 0 || index >= _records.Count) throw new ArgumentOutOfRangeException("index");
+            PresetRecord current = _records[index];
+            if (replacement.Key != current.Key || replacement.Type != current.Type)
+                throw new InvalidOperationException("A replacement record must preserve the original key and type.");
             var copy = new List<PresetRecord>(_records);
             copy[index] = replacement;
 

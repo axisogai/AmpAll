@@ -27,7 +27,12 @@ The Windows workflow runs the codec self-tests, applies the overlays, validates 
 
 The **Editor preset binário** opens a captured active-preset `.bin` and its matching symbol-index `.txt`. It displays decoded DSP blocks and supported symbol parameters. Edits are local only and are saved as a new file; an existing file is never overwritten. Unknown records and unparsed trailing bytes are preserved. Variable-length preset-name edits recalculate subsequent record offsets.
 
-The Build 116 application passed a manual local test: the preset was opened, renamed with different name lengths, saved to new files, and reopened successfully. A separate manual parameter test also passed: `Amp / Solo100Head / GainState` (`Key=3`, `Type=1`) was changed from `1` to `2`, saved to a new file, and reopened with the value still `2`. This is evidence of local integer-value persistence only, not a statement that `2` is a valid amp setting or range. Automated regression tests additionally verify a fixed-width parameter edit survives repeated renames and disk save/reopen, while the original source file remains unchanged.
+Manual local tests passed:
+- Build 116: open, rename with shorter and longer names, save to new files, and reopen successfully.
+- Integer parameter: `Amp / Solo100Head / GainState` (`Key=3`, `Type=1`) changed from `1` to `2`, saved to a new file, and reopened with the value still `2`.
+- Float parameter: `Amp / Solo100Head / BassState` changed from `0.423511` to `0.456789`, saved as `Lead the Way - Teste Float.bin`, and reopened with the value still `0.456789`.
+
+These checks demonstrate local file persistence for the tested fields only. They do not establish valid amplifier parameter ranges or hardware behavior. Automated regression tests additionally verify a fixed-width parameter edit survives repeated renames and disk save/reopen, while the original source file remains unchanged.
 
 Non-ASCII preset names are currently rejected because the amplifier's accepted character encoding has not been established. Do not treat kanji rejection as a UI defect or attempt lossy conversion.
 

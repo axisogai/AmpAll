@@ -121,6 +121,11 @@ namespace AmpAll.PresetFormat
             return new PresetRecord(Key, Type, payload, Offset, 0) { SymbolName = SymbolName };
         }
 
+        internal PresetRecord AtOffset(int offset, int encodedLength)
+        {
+            return new PresetRecord(Key, Type, RawPayload, offset, encodedLength) { SymbolName = SymbolName };
+        }
+
         internal byte[] ToBytes()
         {
             using (var ms = new MemoryStream())
@@ -299,7 +304,18 @@ namespace AmpAll.PresetFormat
             if (replacement == null) throw new ArgumentNullException("replacement");
             var copy = new List<PresetRecord>(_records);
             copy[index] = replacement;
-            return new PresetDocument(_originalBytes, copy, _trailingBytes, IsComplete, ParsedLength, _symbolNames);
+
+            // Recalculate offsets after edits that change a length-prefixed record.
+            // This keeps the public record metadata aligned with the bytes that will be saved.
+            int offset = 0;
+            for (int i = 0; i < copy.Count; i++)
+            {
+                byte[] encoded = copy[i].ToBytes();
+                copy[i] = copy[i].AtOffset(offset, encoded.Length);
+                offset = checked(offset + encoded.Length);
+            }
+
+            return new PresetDocument(_originalBytes, copy, _trailingBytes, IsComplete, offset, _symbolNames);
         }
 
         /// <summary>Returns original bytes exactly when no edits occurred; after edits, re-encodes parsed records and appends untouched tail.</summary>

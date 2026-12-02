@@ -113,9 +113,16 @@ namespace AMPLIFiRemoteTest
                 _diagnostics.Text += " | " + String.Join(" ", _document.StructureIssues);
             if (_document.PresetNameRecordIndex < 0)
                 _diagnostics.Text += " | Nome não identificado com segurança (SYM:Gain na seção PS); renomeação bloqueada.";
+            if (_document.SymbolResolutionIssues.Count > 0)
+                _diagnostics.Text += String.Format(CultureInfo.InvariantCulture,
+                    " | Símbolos: {0} aviso(s); IDs sem nome único são exibidos como SYM #, BLOCK # ou FLOW #.",
+                    _document.SymbolResolutionIssues.Count);
             _status.Text = "Preset: " + Path.GetFileName(presetPath) + " | Índice: " + Path.GetFileName(symbolIndexPath);
             var pathTip = new ToolTip();
             pathTip.SetToolTip(_status, "Arquivo: " + Path.GetFullPath(presetPath) + Environment.NewLine + "Índice: " + Path.GetFullPath(symbolIndexPath));
+            if (_document.SymbolResolutionIssues.Count > 0)
+                pathTip.SetToolTip(_diagnostics, "Diagnósticos de resolução de símbolos:" + Environment.NewLine +
+                    String.Join(Environment.NewLine, _document.SymbolResolutionIssues));
             if (!_canEdit)
                 MessageBox.Show(this, _status.Text + "\n\nO conteúdo reconhecido permanece visível, mas não será alterado.",
                     "Diagnóstico de leitura — AmpAll", MessageBoxButtons.OK, MessageBoxIcon.Warning);
@@ -138,6 +145,15 @@ namespace AMPLIFiRemoteTest
                 string value = FormatValue(record);
                 int row = _grid.Rows.Add(i, blockName, flowName, parameter, record.Type.ToString(CultureInfo.InvariantCulture), value);
                 _grid.Rows[row].Cells["Value"].ReadOnly = !_canEdit || !(record.IsBoolean || record.IsInteger || record.HasSingle || record.IsEnum);
+                if (record.SymbolName == null)
+                    _grid.Rows[row].Cells["Parameter"].ToolTipText =
+                        "Nome de símbolo não resolvido de forma única. ID bruto: " + record.Key.ToString(CultureInfo.InvariantCulture) + ".";
+                if (owner != null && owner.BlockName == null)
+                    _grid.Rows[row].Cells["Block"].ToolTipText =
+                        "Nome do bloco não resolvido. ID bruto: " + owner.BlockSymbolId.ToString(CultureInfo.InvariantCulture) + ".";
+                if (owner != null && owner.FlowSymbolId >= 0 && owner.FlowName == null)
+                    _grid.Rows[row].Cells["Flow"].ToolTipText =
+                        "Nome do flow não resolvido. ID bruto: " + owner.FlowSymbolId.ToString(CultureInfo.InvariantCulture) + ".";
                 if (_grid.Rows[row].Cells["Value"].ReadOnly)
                     _grid.Rows[row].Cells["Value"].ToolTipText = "Tipo ainda não suportado para edição; conteúdo bruto será preservado.";
             }

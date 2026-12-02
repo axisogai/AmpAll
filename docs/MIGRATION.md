@@ -4,33 +4,41 @@
 
 | Source | Purpose | Current reference |
 |---|---|---|
-| `axisogai/amplifree-grafico`, branch `graphic-ui` | Android Kotlin application | Commit `cd4fc3589f7a582300b9f2baca9447874c08bcce` |
-| `AMPLIFiRemoteTest-v1.5.7-net48-source.zip` | Windows Forms / C# application | Library source archive dated 2026-11-21 |
-| `AMPLIFi Remote 2.61.0.zip` | Official Android application reference package | Retain as analysis material; do not redistribute its proprietary binaries |
+| `axisogai/amplifree-grafico`, branch `graphic-ui` | Android Kotlin application | Commit `cd4fc3589f7a58230029525baca9447874c08bcce` |
+| `windows/source/AMPLIFiRemoteTest-v1.5.7-net48-source.zip` | Windows Forms / C# application baseline | Unchanged 70-file archive, source date 2026-11-21 |
+| `windows/overlays/AMPLIFiRemoteTest/` | AmpAll Windows additions and corrections | Local binary preset editor and SPP state-machine overlay |
+| `shared/preset-format/csharp/` | Shared C# preset record codec and self-tests | .NET Framework-compatible implementation |
+| `AMPLIFi Remote 2.61.0.zip` | Official Android application reference package | Analysis material only; do not redistribute proprietary binaries |
 
 ## Migration rules
 
 1. Keep both original sources unchanged during migration.
-2. Import complete source trees, including project files, resources, catalogs, tests, notices and technical reports.
-3. Preserve provenance: record the source repository, branch/commit or archive version for each imported platform.
-4. Do not silently merge similarly named files from the two platforms.
-5. Establish reproducible builds for each platform before declaring migration complete.
-6. Run static tests and compare imported file inventories against their source inventories.
-7. Keep hardware-dependent tests clearly marked; a successful build is not proof of Bluetooth compatibility.
+2. Preserve provenance: record the source repository, branch/commit or archive version for each imported platform.
+3. Do not silently merge similarly named files from the two platforms.
+4. Establish reproducible builds for each platform before declaring migration complete.
+5. Run static tests and compare imported file inventories against their source inventories.
+6. Keep hardware-dependent tests clearly marked; a successful build is not proof of Bluetooth compatibility.
+7. Do not send preset writes or DSP parameter commands to the amplifier as part of local codec validation.
 
-## Initial checklist
+## Current checklist
 
-- [x] Create private AmpAll repository.
-- [x] Confirm GitHub access to AmpAll and Android source repository.
+- [x] Create private AmpAll repository and confirm GitHub access.
 - [x] Identify Android source branch and baseline commit.
-- [x] Locate latest Windows .NET Framework 4.8 source archive.
-- [ ] Import Windows source tree and verify inventory.
 - [x] Import Android source tree and verify inventory (127/127 files, including binary resources).
-- [x] Add Android CI workflow for integration branches.
-- [ ] Add Windows CI workflow after importing and validating the Windows project.
-- [ ] Build both applications from AmpAll.
+- [x] Add Android CI workflow; Android build passed on merge commit `72320dfa9a0b03790029525b74083beb16dc47aa`.
+- [x] Commit the unchanged Windows v1.5.7 source archive to `windows/source/`.
+- [x] Add shared C# preset codec and automated byte-level self-tests.
+- [x] Add Windows local binary preset editor and SPP state-machine source overlays.
+- [x] Add Windows CI workflow; offline codec self-tests and .NET Framework 4.8 application build passed on merge commit `72320dfa9a0b03790029525b74083beb16dc47aa`.
+- [ ] Expand the full Windows baseline into ordinary tracked source files and verify a complete 70-file inventory in the repository. The current workflow extracts the archive into its temporary runner workspace.
+- [ ] Complete the manual Build 111 local rename/reopen check for short and long names.
 - [ ] Perform safe read-only AMPLIFi 75 hardware validation.
+- [ ] Establish a separately verified USB control path, if feasible.
 
-## Important
+## Build and validation notes
 
-The Android source tree has been imported and its file inventory matches the source branch. Its first CI run is in progress. The Windows source archive is available for migration, but has not yet been imported. Do not treat this repository as a complete application until the Windows import and clean builds are verified.
+The Windows workflow extracts the archived baseline on a Windows runner, applies the tracked source overlays and shared preset codec, runs the offline preset codec self-tests, and compiles the .NET Framework 4.8 application. The Android and Windows workflows both passed on the merge commit listed above. A newer integration-branch test adds repeated variable-length renames followed by a fixed-width parameter edit; its CI run is being checked separately.
+
+The local preset editor is intentionally transport-independent. It loads a captured `.bin` and matching symbol index, permits only supported local edits, and saves to a new file without overwriting the source. The codec preserves unknown records and unparsed trailing bytes. Preset-name edits are restricted to ASCII because the device's accepted non-ASCII encoding has not been established; kanji input is rejected rather than converted lossily.
+
+A successful build or local file test does not prove that edited presets are accepted by the amplifier. Do not send edited presets or parameter writes to the hardware. The original source archive and original repositories remain unchanged reference copies.

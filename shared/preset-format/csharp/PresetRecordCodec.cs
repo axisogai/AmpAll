@@ -236,10 +236,18 @@ namespace AmpAll.PresetFormat
                 PresetRecord current = records[i];
                 if (current.Key == Int32.MinValue)
                 {
-                    finishBlock();
                     if (!current.IsInteger)
+                    {
+                        finishBlock();
                         issues.Add("SECTION at record " + i.ToString(CultureInfo.InvariantCulture) + " must use type 2 (Int32).");
-                    section = current.IsInteger ? current.Int32Value : 0;
+                        section = 0;
+                    }
+                    else
+                    {
+                        int nextSection = current.Int32Value;
+                        if (nextSection != 1 || section != 1) finishBlock();
+                        section = nextSection;
+                    }
                     continue;
                 }
 

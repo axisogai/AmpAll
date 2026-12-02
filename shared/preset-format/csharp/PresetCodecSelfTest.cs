@@ -150,6 +150,7 @@ public static class PresetCodecSelfTest
         TestParserBoundaryMatrix();
         TestMalformedRecords(names);
         TestStructureValidation(names);
+        TestPresetNameResolution(names);
         TestMalformedSectionMarker(names);
         TestSectionEndResetsSection(names);
         TestMissingSymbolIndex(source);
@@ -425,6 +426,12 @@ public static class PresetCodecSelfTest
             "Missing symbol index leaves block and flow names unresolved");
         Assert(doc.FindParameter("GuitarProc", "Delay") == null,
             "Named lookup safely returns no match without symbol metadata");
+        Assert(doc.PresetNameRecordIndex == -1 && doc.Name == String.Empty,
+            "Missing symbol metadata does not guess a preset-name record");
+        bool renameWithoutSymbolsRejected = false;
+        try { doc.WithName("Unsafe Guess"); }
+        catch (InvalidOperationException) { renameWithoutSymbolsRejected = true; }
+        Assert(renameWithoutSymbolsRejected, "Preset rename requires a uniquely identified symbol record");
     }
 
     private static void TestMalformedRecords(IList<string> names)
@@ -460,6 +467,47 @@ public static class PresetCodecSelfTest
         var unknownDoc = PresetDocument.Parse(unknownType, names);
         Assert(!unknownDoc.IsComplete && unknownDoc.Records.Count == 0, "Unsupported record type rejected");
         Assert(Equal(unknownDoc.TrailingBytes, unknownType), "Unsupported type tail preserved");
+    }
+
+    private static void TestPresetNameResolution(IList<string> names)
+    {
+        var bytes = new List<byte>();
+        // An unrelated DSP text value appears before the preset-info section.
+        Add(bytes, Int32.MinValue, 2, BitConverter.GetBytes(1));
+        Add(bytes, 1, 4, Encoding.ASCII.GetBytes("DSP text\\0"));
+        Add(bytes, Int32.MinValue + 2, 0, new byte[0]);
+        Add(bytes, Int32.MinValue, 2, BitConverter.GetBytes(2));
+        Add(bytes, 0, 4, Encoding.ASCII.GetBytes("Confirmed Name\\0"));
+        Add(bytes, Int32.MinValue + 2, 0, new byte[0]);
+        var doc = PresetDocument.Parse(bytes.ToArray(), names);
+        Assert(doc.IsComplete && doc.PresetNameRecordIndex == 4,
+            "Preset name is identified by SYM:Gain in the PS section, not the first text record");
+        Assert(doc.Name == "Confirmed Name", "Confirmed preset name is exposed");
+        var renamed = doc.WithName("Renamed Tone");
+        Assert(renamed.Name == "Renamed Tone", "WithName changes the confirmed PS name record");
+        Assert(renamed.Records[1].TextValue == "DSP text",
+            "Renaming leaves an unrelated earlier DSP text record unchanged");
+
+        var wrongSectionBytes = new List<byte>();
+        Add(wrongSectionBytes, Int32.MinValue, 2, BitConverter.GetBytes(1));
+        Add(wrongSectionBytes, 0, 4, Encoding.ASCII.GetBytes("Not a preset name\\0"));
+        Add(wrongSectionBytes, Int32.MinValue + 2, 0, new byte[0]);
+        var wrongSection = PresetDocument.Parse(wrongSectionBytes.ToArray(), names);
+        Assert(wrongSection.PresetNameRecordIndex == -1 && wrongSection.Name == String.Empty,
+            "SYM:Gain text outside the PS section is not treated as the preset name");
+
+        var duplicateBytes = new List<byte>();
+        Add(duplicateBytes, Int32.MinValue, 2, BitConverter.GetBytes(2));
+        Add(duplicateBytes, 0, 4, Encoding.ASCII.GetBytes("First Name\\0"));
+        Add(duplicateBytes, 0, 4, Encoding.ASCII.GetBytes("Second Name\\0"));
+        Add(duplicateBytes, Int32.MinValue + 2, 0, new byte[0]);
+        var duplicate = PresetDocument.Parse(duplicateBytes.ToArray(), names);
+        Assert(duplicate.PresetNameRecordIndex == -1 && duplicate.Name == String.Empty,
+            "Ambiguous duplicate SYM:Gain text records disable preset renaming");
+        bool ambiguousRenameRejected = false;
+        try { duplicate.WithName("Must Not Guess"); }
+        catch (InvalidOperationException) { ambiguousRenameRejected = true; }
+        Assert(ambiguousRenameRejected, "Ambiguous preset-name candidates are not renamed");
     }
 
     private static void TestMalformedSectionMarker(IList<string> names)

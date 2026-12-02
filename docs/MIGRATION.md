@@ -29,15 +29,15 @@
 - [x] Commit the unchanged Windows v1.5.7 source archive to `windows/source/`.
 - [x] Add shared C# preset codec and automated byte-level self-tests.
 - [x] Add Windows local binary preset editor and SPP state-machine source overlays.
-- [x] Add Windows CI workflow; offline codec self-tests and .NET Framework 4.8 application build passed on merge commit `72320dfa9a0b03790029525b74083beb16dc47aa`.
+- [x] Add Windows CI workflow; offline codec self-tests and .NET Framework 4.8 application build passed on Build 116, commit `478423c936dcfd5c47ef7f95a2de3278fc0a9b67`.
+- [x] Complete manual Build 116 local rename/save/reopen check using shorter and longer preset names. No amplifier connection was used.
 - [ ] Expand the full Windows baseline into ordinary tracked source files and verify a complete 70-file inventory in the repository. The current workflow extracts the archive into its temporary runner workspace.
-- [ ] Complete the manual Build 111 local rename/reopen check for short and long names.
 - [ ] Perform safe read-only AMPLIFi 75 hardware validation.
 - [ ] Establish a separately verified USB control path, if feasible.
 
 ## Build and validation notes
 
-The Windows workflow extracts the archived baseline on a Windows runner, applies the tracked source overlays and shared preset codec, runs the offline preset codec self-tests, and compiles the .NET Framework 4.8 application. The Android and Windows workflows both passed on the merge commit listed above. A newer integration-branch test adds repeated variable-length renames followed by a fixed-width parameter edit; its CI run is being checked separately.
+The Windows workflow extracts the archived baseline on a Windows runner, applies the tracked source overlays and shared preset codec, runs the offline preset codec self-tests, and compiles the .NET Framework 4.8 application. Build 116 completed successfully on the integration branch. The offline regression test exercises repeated variable-length renames followed by a fixed-width parameter edit, writes a separate local file, reopens it, verifies the edited values and confirms that the original source bytes are unchanged. The manual Build 116 Windows test also confirmed the editor's local rename/save/reopen workflow for shorter and longer names.
 
 The local preset editor is intentionally transport-independent. It loads a captured `.bin` and matching symbol index, permits only supported local edits, and saves to a new file without overwriting the source. The codec preserves unknown records and unparsed trailing bytes. Preset-name edits are restricted to ASCII because the device's accepted non-ASCII encoding has not been established; kanji input is rejected rather than converted lossily.
 

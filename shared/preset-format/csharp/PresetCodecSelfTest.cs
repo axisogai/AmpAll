@@ -189,6 +189,7 @@ public static class PresetCodecSelfTest
     }
 
 
+    // Offline boundary and loss-preservation checks for the primitive record codecs.
     private static void TestPrimitiveTypeEdits()
     {
         var bytes = new List<byte>();

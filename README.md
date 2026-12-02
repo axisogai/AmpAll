@@ -30,9 +30,13 @@ tests/         Cross-platform protocol fixtures and validation material
 
 The Android source tree was imported in full from the `graphic-ui` baseline (127/127 files, including binary resources). The Windows v1.5.7 source archive is committed unchanged at `windows/source/AMPLIFiRemoteTest-v1.5.7-net48-source.zip`. The repository also contains the shared C# preset codec and Windows source overlays for the local binary preset editor and SPP state-machine updates.
 
-The Windows workflow extracts the archived baseline, applies the overlays and shared codec, runs the offline codec self-tests, and builds the .NET Framework 4.8 application. Both Android and Windows CI builds passed on the merge commit `72320dfa9a0b03790029525b74083beb16dc47aa`. The original 70-file Windows baseline is retained as an archive rather than fully expanded into tracked source files; see [migration status](docs/MIGRATION.md).
+The Windows workflow extracts the archived baseline, applies the overlays and shared codec, runs the offline codec self-tests, and builds the .NET Framework 4.8 application. Both Android and Windows CI builds passed on the merge commit `72320dfa9a0b03790029525b74083beb16dc47aa`. The original 70-file Windows baseline is retained as an archive rather than fully expanded into ordinary tracked source files; see [migration status](docs/MIGRATION.md).
 
-The local binary editor has automated coverage for shorter/longer preset names, offset recalculation, later parameter edits and trailing-byte preservation. The Build 116 Windows application also passed the manual local rename/save/reopen check with both shorter and longer names. The subsequent manual parameter-edit test also passed: `Amp / Solo100Head / GainState` (`Key=3`, `Type=1`) was changed locally from `1` to `2`, saved to a new file, and remained `2` after closing and reopening that file. This confirms local integer-value persistence only; it does not establish a valid hardware range or authorize sending the file to the amplifier. This validates the local file workflow only; no hardware write test has been performed or authorized.
+The local binary editor has automated coverage for shorter/longer preset names, offset recalculation, later parameter edits and trailing-byte preservation. The Build 116 Windows application also passed the manual local rename/save/reopen check with both shorter and longer names. Manual local parameter persistence checks have now passed for:
+- Integer: `Amp / Solo100Head / GainState` (`Key=3`, `Type=1`) changed from `1` to `2`, saved to a new file, and retained after closing and reopening.
+- Float: `Amp / Solo100Head / BassState` changed from `0.423511` to `0.456789`, saved as `Lead the Way - Teste Float.bin`, and retained after closing and reopening.
+
+These are local file round-trip tests only. They do not establish valid hardware parameter ranges or authorize sending edited files to the amplifier. No hardware write test has been performed or authorized.
 
 ## USB status
 

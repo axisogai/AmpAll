@@ -518,7 +518,9 @@ namespace AmpAll.PresetFormat
             if (!CanEdit)
                 throw new InvalidOperationException(!IsComplete
                     ? "Incomplete preset documents are read-only and cannot be modified."
-                    : "Structurally inconsistent preset documents are read-only and cannot be modified.");
+                    : !IsStructurallyValid
+                        ? "Structurally inconsistent preset documents are read-only and cannot be modified."
+                        : "Capture provenance is unverified; preset and symbol index are read-only and cannot be modified.");
             if (index < 0 || index >= _records.Count) throw new ArgumentOutOfRangeException("index");
             PresetRecord current = _records[index];
             if (replacement.Key != current.Key || replacement.Type != current.Type)
@@ -598,7 +600,7 @@ namespace AmpAll.PresetFormat
         /// Applies file-origin provenance to a parsed document. Unverified files remain
         /// inspectable but cannot be edited or saved through model-level APIs.
         /// </summary>
-        public PresetDocument WithProvenanceVerification(bool verified, string issue)
+        internal PresetDocument WithProvenanceVerification(bool verified, string issue)
         {
             var issues = verified ? new List<string>() : new List<string> {
                 String.IsNullOrWhiteSpace(issue) ? "Capture provenance could not be verified." : issue

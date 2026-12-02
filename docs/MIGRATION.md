@@ -31,6 +31,7 @@
 - [x] Add Windows local binary preset editor and SPP state-machine source overlays.
 - [x] Add Windows CI workflow; offline codec self-tests and .NET Framework 4.8 application build passed on Build 116, commit `478423c936dcfd5c47ef7f95a2de3278fc0a9b67`.
 - [x] Complete manual Build 116 local rename/save/reopen check using shorter and longer preset names. No amplifier connection was used.
+- [x] Complete manual local integer-parameter persistence check: `Amp / Solo100Head / GainState` (`Key=3`, `Type=1`) changed from `1` to `2`, saved as a new file, then reopened with value `2`. This is a file round-trip test only; no hardware write or parameter-range validation.
 - [ ] Expand the full Windows baseline into ordinary tracked source files and verify a complete 70-file inventory in the repository. The current workflow extracts the archive into its temporary runner workspace.
 - [ ] Perform safe read-only AMPLIFi 75 hardware validation.
 - [ ] Establish a separately verified USB control path, if feasible.

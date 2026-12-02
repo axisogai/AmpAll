@@ -413,6 +413,18 @@ namespace AmpAll.PresetFormat
 
         public static PresetDocument Parse(byte[] bytes, IList<string>? symbolNames)
         {
+            return ParseCore(bytes, symbolNames).WithProvenanceVerification(false,
+                "A leitura direta do parser não comprova a origem conjunta do preset e do índice. Use PresetFileStore.Load para verificar o manifesto da captura.");
+        }
+
+        // Synthetic parser fixtures use this internal path; application file loading must use PresetFileStore.Load.
+        internal static PresetDocument ParseForTesting(byte[] bytes, IList<string>? symbolNames)
+        {
+            return ParseCore(bytes, symbolNames);
+        }
+
+        private static PresetDocument ParseCore(byte[] bytes, IList<string>? symbolNames)
+        {
             if (bytes == null) throw new ArgumentNullException("bytes");
             var uniqueSymbols = BuildUniqueSymbolMap(symbolNames);
             var records = new List<PresetRecord>();

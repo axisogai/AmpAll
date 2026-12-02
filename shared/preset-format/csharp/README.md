@@ -11,7 +11,7 @@ This is the first shared-runtime implementation of the AMPLIFi active-preset rec
 - Retains each record's original key, type, payload, offset and order.
 - Retains an unparsed tail if an unknown type, malformed length or truncated record is encountered.
 - Separately validates confirmed structural marker types and each present DSP `PARAM_COUNT` against the following parameter records. A byte-complete but structurally inconsistent document remains readable but is not editable or saveable.
-- Supports local replacement of Boolean, integer/enum, Single and NUL-terminated text values. Text edits are restricted to ASCII; non-ASCII input is rejected rather than silently replaced.
+- Supports local replacement of Boolean, integer/enum and Single values. The Windows editor exposes text editing only for the uniquely identified `SYM:Gain` record in the preset-info (PS) section; other type-4 records remain read-only. Text edits are restricted to ASCII; non-ASCII input is rejected rather than silently replaced.
 - Exposes a read-only DSP block view with resolved BLOCK/FLOW names and named parameter lookup.
 - Separates the preset-info section from the DSP section when grouping blocks.
 - Supports local preset renaming without changing the source file.
@@ -63,6 +63,6 @@ A successful Windows build validates local parsing and editing only. It does not
 
 ## Windows local binary editor
 
-The Windows build adds an **Editor preset binário** entry point for a captured active-preset .bin plus the matching symbol index .txt exported by the read-only probe. It displays the decoded DSP blocks and symbol parameters, permits edits only for supported fixed-width/text record types, and saves through PresetFileStore.SaveNewFile to a new local path. Unknown records and trailing bytes remain untouched. This editor has no transport dependency and does not send changes to the amplifier.
+The Windows build adds an **Editor preset binário** entry point for a captured active-preset .bin plus the matching symbol index .txt exported by the read-only probe. It displays the decoded DSP blocks and symbol parameters, permits edits only for supported fixed-width record types and renames only the uniquely identified `SYM:Gain` text record in the PS section, and saves through PresetFileStore.SaveNewFile to a new local path. Unknown records and trailing bytes remain untouched. This editor has no transport dependency and does not send changes to the amplifier.
 
 Build integration note: UI launcher patch uses UTF-8 base64 expansion in the Windows workflow to avoid PowerShell here-string parsing differences.

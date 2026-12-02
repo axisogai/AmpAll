@@ -40,6 +40,7 @@ public static class PresetCodecSelfTest
         Array.Copy(source, completeFixture, completeFixture.Length);
         var editableDoc = PresetDocument.Parse(completeFixture, names);
         Assert(editableDoc.IsComplete, "Editable fixture excludes the malformed trailing bytes");
+        Assert(editableDoc.CanEdit, "Byte-complete fixture without PARAM_COUNT remains editable");
         Assert(doc.Records[5].KeyName == "BLOCK", "BLOCK marker");
         Assert(doc.Records[5].Int32Value == 2, "BLOCK ID");
         Assert(doc.Records[5].SymbolName == null, "Marker payload is not key symbol");
@@ -148,6 +149,7 @@ public static class PresetCodecSelfTest
         TestPrimitiveTypeEdits();
         TestParserBoundaryMatrix();
         TestMalformedRecords(names);
+        TestStructureValidation(names);
         TestMalformedSectionMarker(names);
         TestSectionEndResetsSection(names);
         TestMissingSymbolIndex(source);
@@ -172,6 +174,15 @@ public static class PresetCodecSelfTest
             catch (InvalidOperationException) { incompleteSaveRejected = true; }
             Assert(incompleteSaveRejected, "Local file store refuses to save incomplete documents");
             Assert(!File.Exists(copyPath), "Rejected incomplete save creates no destination file");
+
+            string invalidStructurePath = Path.Combine(tempDir, "invalid-structure.bin");
+            var invalidStructure = PresetDocument.Parse(CreateDspCountFixture(1, false, 2), index);
+            bool structuralSaveRejected = false;
+            try { PresetFileStore.SaveNewFile(invalidStructure, invalidStructurePath); }
+            catch (InvalidOperationException) { structuralSaveRejected = true; }
+            Assert(invalidStructure.IsComplete && !invalidStructure.CanEdit && structuralSaveRejected,
+                "Local file store refuses a byte-complete document with mismatched PARAM_COUNT");
+            Assert(!File.Exists(invalidStructurePath), "Rejected structural save creates no destination file");
 
             // Repeat the resize/edit path on a complete document, persist it to a
             // distinct file, and reopen it through the same local file store used by
@@ -450,8 +461,69 @@ public static class PresetCodecSelfTest
         BitConverter.GetBytes(Int32.MinValue).CopyTo(malformedSection, 0);
         BitConverter.GetBytes((ushort)0).CopyTo(malformedSection, 4);
         var doc = PresetDocument.Parse(malformedSection, names);
-        Assert(doc.IsComplete && doc.Records.Count == 1, "Malformed SECTION marker remains structurally parsed");
+        Assert(doc.IsComplete && doc.Records.Count == 1, "Malformed SECTION marker remains byte-complete");
+        Assert(!doc.IsStructurallyValid && !doc.CanEdit, "Malformed SECTION marker is not editable");
         Assert(doc.Blocks.Count == 0, "Malformed SECTION marker safely resets section without throwing");
+    }
+
+    private static void TestStructureValidation(IList<string> names)
+    {
+        var valid = PresetDocument.Parse(CreateDspCountFixture(2, false, 2), names);
+        Assert(valid.IsComplete && valid.IsStructurallyValid && valid.CanEdit,
+            "DSP PARAM_COUNT matching two following parameters is valid");
+        Assert(valid.Blocks.Count == 1 && valid.Blocks[0].Parameters.Count == 2,
+            "Validated DSP count matches the block view parameter count");
+
+        var mismatch = PresetDocument.Parse(CreateDspCountFixture(1, false, 2), names);
+        Assert(mismatch.IsComplete && !mismatch.IsStructurallyValid && !mismatch.CanEdit,
+            "A byte-complete DSP block with mismatched PARAM_COUNT is read-only");
+        Assert(mismatch.StructureIssues.Count > 0, "PARAM_COUNT mismatch exposes a diagnostic");
+        bool mismatchEditRejected = false;
+        try { mismatch.ReplaceRecord(4, mismatch.Records[4].WithSingle(0.25f)); }
+        catch (InvalidOperationException) { mismatchEditRejected = true; }
+        Assert(mismatchEditRejected, "PARAM_COUNT mismatch blocks model-level edits");
+
+        var negative = PresetDocument.Parse(CreateDspCountFixture(-1, false, 2), names);
+        Assert(!negative.IsStructurallyValid, "Negative PARAM_COUNT is invalid");
+
+        var late = PresetDocument.Parse(CreateDspCountFixture(2, true, 2), names);
+        Assert(!late.IsStructurallyValid, "PARAM_COUNT after parameters is invalid");
+
+        var wrongType = PresetDocument.Parse(CreateDspCountFixture(2, false, 1), names);
+        Assert(!wrongType.IsStructurallyValid, "PARAM_COUNT with non-Int32 type is invalid");
+
+        var duplicateBytes = new List<byte>();
+        Add(duplicateBytes, Int32.MinValue, 2, BitConverter.GetBytes(1));
+        Add(duplicateBytes, Int32.MinValue + 3, 7, BitConverter.GetBytes(2));
+        Add(duplicateBytes, Int32.MinValue + 6, 2, BitConverter.GetBytes(0));
+        Add(duplicateBytes, Int32.MinValue + 6, 2, BitConverter.GetBytes(0));
+        Add(duplicateBytes, Int32.MinValue + 2, 0, new byte[0]);
+        var duplicate = PresetDocument.Parse(duplicateBytes.ToArray(), names);
+        Assert(!duplicate.IsStructurallyValid, "Duplicate PARAM_COUNT markers are invalid");
+
+        var wrongBlockTypeBytes = new List<byte>();
+        Add(wrongBlockTypeBytes, Int32.MinValue, 2, BitConverter.GetBytes(1));
+        Add(wrongBlockTypeBytes, Int32.MinValue + 3, 2, BitConverter.GetBytes(2));
+        Add(wrongBlockTypeBytes, Int32.MinValue + 2, 0, new byte[0]);
+        var wrongBlockType = PresetDocument.Parse(wrongBlockTypeBytes.ToArray(), names);
+        Assert(wrongBlockType.IsComplete && !wrongBlockType.IsStructurallyValid,
+            "BLOCK marker with non-enum payload is byte-complete but structurally invalid");
+    }
+
+    private static byte[] CreateDspCountFixture(int declaredCount, bool placeCountAfterParameters, ushort countType)
+    {
+        var bytes = new List<byte>();
+        Add(bytes, Int32.MinValue, 2, BitConverter.GetBytes(1));
+        Add(bytes, Int32.MinValue + 3, 7, BitConverter.GetBytes(2));
+        Add(bytes, Int32.MinValue + 5, 7, BitConverter.GetBytes(3));
+        if (!placeCountAfterParameters)
+            Add(bytes, Int32.MinValue + 6, countType, BitConverter.GetBytes(declaredCount));
+        Add(bytes, 0, 3, BitConverter.GetBytes(0.5f));
+        Add(bytes, 1, 1, BitConverter.GetBytes(1));
+        if (placeCountAfterParameters)
+            Add(bytes, Int32.MinValue + 6, countType, BitConverter.GetBytes(declaredCount));
+        Add(bytes, Int32.MinValue + 2, 0, new byte[0]);
+        return bytes.ToArray();
     }
 
     private static void Add(List<byte> target, int key, ushort type, byte[] payload)

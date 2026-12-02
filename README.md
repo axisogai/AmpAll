@@ -32,7 +32,7 @@ The Android source tree was imported in full from the `graphic-ui` baseline (127
 
 The Windows workflow extracts the archived baseline, applies the overlays and shared codec, runs the offline codec self-tests, and builds the .NET Framework 4.8 application. Both Android and Windows CI builds passed on the merge commit `72320dfa9a0b03790029525b74083beb16dc47aa`. The original 70-file Windows baseline is retained as an archive rather than fully expanded into tracked source files; see [migration status](docs/MIGRATION.md).
 
-The local binary editor has automated coverage for shorter/longer preset names, offset recalculation, later parameter edits and trailing-byte preservation. The Build 116 Windows application also passed the manual local rename/save/reopen check with both shorter and longer names. This validates the local file workflow only; no hardware write test has been performed or authorized.
+The local binary editor has automated coverage for shorter/longer preset names, offset recalculation, later parameter edits and trailing-byte preservation. The Build 116 Windows application also passed the manual local rename/save/reopen check with both shorter and longer names. The subsequent manual parameter-edit test also passed: `Amp / Solo100Head / GainState` (`Key=3`, `Type=1`) was changed locally from `1` to `2`, saved to a new file, and remained `2` after closing and reopening that file. This confirms local integer-value persistence only; it does not establish a valid hardware range or authorize sending the file to the amplifier. This validates the local file workflow only; no hardware write test has been performed or authorized.
 
 ## USB status
 

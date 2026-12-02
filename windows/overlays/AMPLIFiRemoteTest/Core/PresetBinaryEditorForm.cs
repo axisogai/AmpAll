@@ -98,7 +98,7 @@ namespace AMPLIFiRemoteTest
             _canEdit = _document.CanEdit;
             _loading = true;
             _name.Text = _document.Name;
-            _name.ReadOnly = !_canEdit;
+            _name.ReadOnly = !_canEdit || _document.PresetNameRecordIndex < 0;
             _loading = false;
             _saveButton.Enabled = _canEdit;
             PopulateGrid();
@@ -111,6 +111,8 @@ namespace AMPLIFiRemoteTest
                     "SOMENTE LEITURA: arquivo incompleto ou estrutura inconsistente; edição e salvamento bloqueados.");
             if (_document.StructureIssues.Count > 0)
                 _diagnostics.Text += " | " + String.Join(" ", _document.StructureIssues);
+            if (_document.PresetNameRecordIndex < 0)
+                _diagnostics.Text += " | Nome não identificado com segurança (SYM:Gain na seção PS); renomeação bloqueada.";
             _status.Text = "Preset: " + Path.GetFileName(presetPath) + " | Índice: " + Path.GetFileName(symbolIndexPath);
             var pathTip = new ToolTip();
             pathTip.SetToolTip(_status, "Arquivo: " + Path.GetFullPath(presetPath) + Environment.NewLine + "Índice: " + Path.GetFullPath(symbolIndexPath));
@@ -123,9 +125,7 @@ namespace AMPLIFiRemoteTest
         {
             _grid.Rows.Clear();
             var blocks = _document.Blocks;
-            int presetNameRecord = -1;
-            for (int n = 0; n < _document.Records.Count; n++)
-                if (_document.Records[n].HasText) { presetNameRecord = n; break; }
+            int presetNameRecord = _document.PresetNameRecordIndex;
 
             for (int i = 0; i < _document.Records.Count; i++)
             {
@@ -137,7 +137,7 @@ namespace AMPLIFiRemoteTest
                 string parameter = record.SymbolName ?? ("SYM #" + record.Key.ToString(CultureInfo.InvariantCulture));
                 string value = FormatValue(record);
                 int row = _grid.Rows.Add(i, blockName, flowName, parameter, record.Type.ToString(CultureInfo.InvariantCulture), value);
-                _grid.Rows[row].Cells["Value"].ReadOnly = !_canEdit || !(record.IsBoolean || record.IsInteger || record.HasSingle || record.IsEnum || record.HasText);
+                _grid.Rows[row].Cells["Value"].ReadOnly = !_canEdit || !(record.IsBoolean || record.IsInteger || record.HasSingle || record.IsEnum);
                 if (_grid.Rows[row].Cells["Value"].ReadOnly)
                     _grid.Rows[row].Cells["Value"].ToolTipText = "Tipo ainda não suportado para edição; conteúdo bruto será preservado.";
             }
@@ -187,10 +187,6 @@ namespace AMPLIFiRemoteTest
                     if (!Single.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out number) || Single.IsNaN(number) || Single.IsInfinity(number))
                         throw new FormatException("Informe um número decimal válido (use ponto como separador).");
                     replacement = original.WithSingle(number);
-                }
-                else if (original.HasText)
-                {
-                    replacement = original.WithText(value);
                 }
                 else return;
 

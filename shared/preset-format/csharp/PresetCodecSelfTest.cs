@@ -474,10 +474,10 @@ public static class PresetCodecSelfTest
         Assert(valid.Blocks.Count == 1 && valid.Blocks[0].Parameters.Count == 2,
             "Validated DSP count matches the block view parameter count");
         bool invalidCountEditRejected = false;
-        try { valid.ReplaceRecord(3, valid.Records[3].WithInt32(1)); }
+        try { valid.ReplaceRecord(6, valid.Records[6].WithInt32(1)); }
         catch (InvalidOperationException) { invalidCountEditRejected = true; }
         Assert(invalidCountEditRejected, "An edit that breaks PARAM_COUNT is rejected");
-        var validParameterEdit = valid.ReplaceRecord(4, valid.Records[4].WithSingle(0.75f));
+        var validParameterEdit = valid.ReplaceRecord(7, valid.Records[7].WithSingle(0.75f));
         Assert(validParameterEdit.CanEdit, "A parameter edit that preserves PARAM_COUNT remains editable");
 
         var mismatch = PresetDocument.Parse(CreateDspCountFixture(1, false, 2), names);
@@ -491,7 +491,7 @@ public static class PresetCodecSelfTest
         catch (InvalidOperationException) { mismatchRenameRejected = true; }
         Assert(mismatchRenameRejected, "PARAM_COUNT mismatch blocks WithName");
         bool mismatchEditRejected = false;
-        try { mismatch.ReplaceRecord(4, mismatch.Records[4].WithSingle(0.25f)); }
+        try { mismatch.ReplaceRecord(7, mismatch.Records[7].WithSingle(0.25f)); }
         catch (InvalidOperationException) { mismatchEditRejected = true; }
         Assert(mismatchEditRejected, "PARAM_COUNT mismatch blocks model-level edits");
 
@@ -525,6 +525,9 @@ public static class PresetCodecSelfTest
     private static byte[] CreateDspCountFixture(int declaredCount, bool placeCountAfterParameters, ushort countType)
     {
         var bytes = new List<byte>();
+        Add(bytes, Int32.MinValue, 2, BitConverter.GetBytes(2));
+        Add(bytes, 0, 4, Encoding.ASCII.GetBytes("Structure Fixture\\0"));
+        Add(bytes, Int32.MinValue + 2, 0, new byte[0]);
         Add(bytes, Int32.MinValue, 2, BitConverter.GetBytes(1));
         Add(bytes, Int32.MinValue + 3, 7, BitConverter.GetBytes(2));
         Add(bytes, Int32.MinValue + 5, 7, BitConverter.GetBytes(3));

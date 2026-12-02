@@ -302,6 +302,8 @@ namespace AmpAll.PresetFormat
         public PresetDocument ReplaceRecord(int index, PresetRecord replacement)
         {
             if (replacement == null) throw new ArgumentNullException("replacement");
+            if (!IsComplete)
+                throw new InvalidOperationException("Incomplete preset documents are read-only and cannot be modified.");
             var copy = new List<PresetRecord>(_records);
             copy[index] = replacement;
 

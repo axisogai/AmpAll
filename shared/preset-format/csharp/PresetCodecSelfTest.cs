@@ -273,6 +273,38 @@ public static class PresetCodecSelfTest
             });
             File.WriteAllText(manifestPath, manifest + Environment.NewLine, new UTF8Encoding(true));
 
+            // Independent negative cases exercise every remaining manifest binding:
+            // text index SHA-256, raw symbol table SHA-256/CRC, and firmware agreement.
+            string indexHash = ComputeSha256(File.ReadAllBytes(indexPath));
+            string rawHash = ComputeSha256(rawSymbols);
+            string[] negativeCases = { "index-hash", "raw-symbol-hash", "firmware-mismatch" };
+            foreach (string caseName in negativeCases)
+            {
+                string caseFolder = Path.Combine(root, caseName);
+                Directory.CreateDirectory(caseFolder);
+                string casePreset = Path.Combine(caseFolder, Path.GetFileName(presetPath));
+                string caseIndex = Path.Combine(caseFolder, Path.GetFileName(indexPath));
+                string caseRaw = Path.Combine(caseFolder, Path.GetFileName(rawPath));
+                File.WriteAllBytes(casePreset, preset);
+                File.WriteAllText(caseIndex, indexText, new UTF8Encoding(true));
+                File.WriteAllBytes(caseRaw, rawSymbols);
+                string invalidManifest = manifest;
+                if (caseName == "index-hash")
+                    invalidManifest = invalidManifest.Replace("SymbolIndexSha256=" + indexHash,
+                        "SymbolIndexSha256=" + new String('0', 64));
+                else if (caseName == "raw-symbol-hash")
+                    invalidManifest = invalidManifest.Replace("SymbolTableRawSha256=" + rawHash,
+                        "SymbolTableRawSha256=" + new String('0', 64));
+                else
+                    invalidManifest = invalidManifest.Replace("EditorFirmware=0x02600000",
+                        "EditorFirmware=0x02600001");
+                File.WriteAllText(Path.Combine(caseFolder, "AmpAll_CaptureManifest_" + caseName + ".txt"),
+                    invalidManifest + Environment.NewLine, new UTF8Encoding(true));
+                var rejected = PresetFileStore.Load(casePreset, caseIndex);
+                Assert(rejected.IsComplete && !rejected.ProvenanceVerified && !rejected.CanEdit,
+                    "Manifest " + caseName + " mismatch forces read-only inspection");
+            }
+
             var verified = PresetFileStore.Load(presetPath, indexPath);
             Assert(verified.ProvenanceRequired && verified.ProvenanceVerified && verified.CanEdit,
                 "Matching capture manifest verifies preset and symbol index provenance: " + String.Join(" ", verified.ProvenanceIssues));

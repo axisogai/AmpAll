@@ -117,6 +117,22 @@ public static class PresetCodecSelfTest
         Assert(Math.Abs(reparsed.Records[7].SingleValue - 0.75f) < 0.00001f, "Edited float round-trip");
         Assert(reparsed.Records[9].KeyName == "KEY:0x80000004", "Unknown record survives edit");
 
+        // Float persistence must preserve the exact IEEE-754 value, not merely a
+        // display-rounded approximation. Include the value used in the manual UI test.
+        const float manualFloatValue = 0.456789f;
+        var preciseFloatEdit = doc.ReplaceRecord(7, doc.Records[7].WithSingle(manualFloatValue));
+        var preciseFloatParsed = PresetDocument.Parse(preciseFloatEdit.ToByteArray(), names);
+        Assert(SameSingle(preciseFloatParsed.Records[7].SingleValue, manualFloatValue),
+            "Float edit preserves exact IEEE-754 bits through serialization and parse");
+
+        AssertSingleRejected(doc.Records[7], Single.NaN, "NaN float edits are rejected");
+        AssertSingleRejected(doc.Records[7], Single.PositiveInfinity, "Positive infinity float edits are rejected");
+        AssertSingleRejected(doc.Records[7], Single.NegativeInfinity, "Negative infinity float edits are rejected");
+        bool wrongTypeFloatRejected = false;
+        try { doc.Records[8].WithSingle(0.25f); }
+        catch (InvalidOperationException) { wrongTypeFloatRejected = true; }
+        Assert(wrongTypeFloatRejected, "Float edit rejects a non-float record");
+
         TestMalformedRecords(names);
         TestMalformedSectionMarker(names);
         TestSectionEndResetsSection(names);
@@ -151,14 +167,14 @@ public static class PresetCodecSelfTest
             completeResized = completeResized.WithName("X");
             completeResized = completeResized.WithName("Mid-size Name");
             var completeEdited = completeResized.ReplaceRecord(7,
-                completeResized.Records[7].WithSingle(0.625f));
+                completeResized.Records[7].WithSingle(manualFloatValue));
             string repeatedSavePath = Path.Combine(tempDir, "repeated-rename-edited.bin");
             PresetFileStore.SaveNewFile(completeEdited, repeatedSavePath);
             var reopenedEdited = PresetFileStore.Load(repeatedSavePath, symbolsPath);
             Assert(reopenedEdited.IsComplete, "Reopened edited file remains completely parsed");
             Assert(reopenedEdited.Name == "Mid-size Name", "Repeated rename survives disk save and reopen");
-            Assert(Math.Abs(reopenedEdited.Records[7].SingleValue - 0.625f) < 0.00001f,
-                "Fixed-width parameter edit survives disk save and reopen after repeated renames");
+            Assert(SameSingle(reopenedEdited.Records[7].SingleValue, manualFloatValue),
+                "Exact float parameter value survives disk save and reopen after repeated renames");
             Assert(Equal(File.ReadAllBytes(presetPath), source),
                 "Local save/reopen sequence never changes the original source file");
 
@@ -272,6 +288,18 @@ public static class PresetCodecSelfTest
         target.AddRange(BitConverter.GetBytes(type));
         if (type == 4) target.AddRange(BitConverter.GetBytes(payload.Length));
         target.AddRange(payload);
+    }
+    private static void AssertSingleRejected(PresetRecord record, float value, string name)
+    {
+        bool rejected = false;
+        try { record.WithSingle(value); }
+        catch (ArgumentOutOfRangeException) { rejected = true; }
+        Assert(rejected, name);
+    }
+    private static bool SameSingle(float a, float b)
+    {
+        return BitConverter.ToInt32(BitConverter.GetBytes(a), 0) ==
+            BitConverter.ToInt32(BitConverter.GetBytes(b), 0);
     }
     private static bool Equal(byte[] a, byte[] b)
     {

@@ -27,6 +27,15 @@ public static class PresetCodecSelfTest
         var doc = PresetDocument.Parse(source, names);
         Assert(!doc.IsComplete, "Unknown tail must be reported as unparsed.");
         Assert(doc.Records.Count == 11, "Record count");
+        bool incompleteReplaceRejected = false;
+        try { doc.ReplaceRecord(7, doc.Records[7].WithSingle(0.75f)); }
+        catch (InvalidOperationException) { incompleteReplaceRejected = true; }
+        Assert(incompleteReplaceRejected, "Incomplete document cannot be mutated through ReplaceRecord");
+        bool incompleteRenameRejected = false;
+        try { doc.WithName("Must Not Change"); }
+        catch (InvalidOperationException) { incompleteRenameRejected = true; }
+        Assert(incompleteRenameRejected, "Incomplete document cannot be renamed through WithName");
+        Assert(Equal(doc.ToByteArray(), source), "Incomplete document remains exactly readable and round-trippable");
         Assert(doc.Records[5].KeyName == "BLOCK", "BLOCK marker");
         Assert(doc.Records[5].Int32Value == 2, "BLOCK ID");
         Assert(doc.Records[5].SymbolName == null, "Marker payload is not key symbol");
@@ -153,10 +162,13 @@ public static class PresetCodecSelfTest
             File.WriteAllBytes(presetPath, source);
             File.WriteAllText(symbolsPath, "0000;Gain\r\n0001;Delay\r\n0002;GuitarProc\r\n0003;TapeEcho\r\n0004;GateEnableState\r\n", Encoding.UTF8);
             var loaded = PresetFileStore.Load(presetPath, symbolsPath);
+            Assert(!loaded.IsComplete, "Local file load retains incomplete status");
             Assert(Equal(loaded.ToByteArray(), source), "Local file load round-trip");
-            PresetFileStore.SaveNewFile(loaded.WithName("Saved Copy"), copyPath);
-            var saved = PresetFileStore.Load(copyPath, symbolsPath);
-            Assert(saved.Name == "Saved Copy", "Local create-new save");
+            bool incompleteSaveRejected = false;
+            try { PresetFileStore.SaveNewFile(loaded, copyPath); }
+            catch (InvalidOperationException) { incompleteSaveRejected = true; }
+            Assert(incompleteSaveRejected, "Local file store refuses to save incomplete documents");
+            Assert(!File.Exists(copyPath), "Rejected incomplete save creates no destination file");
 
             // Repeat the resize/edit path on a complete document, persist it to a
             // distinct file, and reopen it through the same local file store used by
@@ -165,6 +177,9 @@ public static class PresetCodecSelfTest
             Array.Copy(source, completeSource, completeSource.Length);
             var completeDocument = PresetDocument.Parse(completeSource, names);
             Assert(completeDocument.IsComplete, "Complete local-save fixture parses completely");
+            PresetFileStore.SaveNewFile(completeDocument.WithName("Saved Copy"), copyPath);
+            var saved = PresetFileStore.Load(copyPath, symbolsPath);
+            Assert(saved.IsComplete && saved.Name == "Saved Copy", "Complete local create-new save");
             var completeResized = completeDocument.WithName("A Much Longer Local Preset Name");
             completeResized = completeResized.WithName("X");
             completeResized = completeResized.WithName("Mid-size Name");

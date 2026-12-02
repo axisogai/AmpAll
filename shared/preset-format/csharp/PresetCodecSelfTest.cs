@@ -216,7 +216,7 @@ public static class PresetCodecSelfTest
             Assert(refusedOverwrite, "Local save must never overwrite");
         }
         finally { Directory.Delete(tempDir, true); }
-        return "PASS: record parse, malformed/truncated boundaries, unknown marker, tail preservation, exact round-trip, local float edit, optional/malformed symbol index.";
+        return "PASS: record parse, structural marker and PARAM_COUNT validation, malformed/truncated boundaries, unknown marker, tail preservation, exact round-trip, local primitive edits, optional/malformed symbol index.";
     }
 
 

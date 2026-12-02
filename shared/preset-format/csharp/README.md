@@ -10,7 +10,7 @@ This is the first shared-runtime implementation of the AMPLIFi active-preset rec
 - Identifies reserved structural keys: SECTION, MAGIC, SECTION_END, BLOCK, FLOW and PARAM_COUNT.
 - Retains each record's original key, type, payload, offset and order.
 - Retains an unparsed tail if an unknown type, malformed length or truncated record is encountered.
-- Supports local replacement of Boolean, integer/enum, Single and NUL-terminated text values.
+- Supports local replacement of Boolean, integer/enum, Single and NUL-terminated text values. Text edits are restricted to ASCII; non-ASCII input is rejected rather than silently replaced.
 - Exposes a read-only DSP block view with resolved BLOCK/FLOW names and named parameter lookup.
 - Separates the preset-info section from the DSP section when grouping blocks.
 - Supports local preset renaming without changing the source file.
@@ -45,7 +45,7 @@ The snippet is illustrative: callers must determine the record index explicitly 
 ## Current limitations
 
 - The raw binary sample has not yet been added as a repository fixture. Tests currently use synthetic byte-level vectors.
-- Type 1, 2 and 7 are exposed as raw 32-bit integers; type 3 as IEEE-754 Single; type 4 as ASCII. Their semantic meanings are not inferred from type alone.
+- Type 1, 2 and 7 are exposed as raw 32-bit integers; type 3 as IEEE-754 Single; type 4 is currently interpreted as ASCII based on the inspected Android codec implementation. The actual character encoding accepted by the amplifier for preset-file names has not been independently established. Do not infer UTF-8, UTF-16, or kanji support from the available samples; non-ASCII edits are deliberately rejected to prevent lossy conversion.
 - Unknown record types stop semantic parsing; their bytes remain in `TrailingBytes` and are appended unchanged on export.
 - A changed length-prefixed text value changes subsequent offsets. The record order and all other raw payloads remain intact, but the resulting binary has not been validated against hardware.
 - This codec does not send data to the amplifier and does not implement preset write/load/save commands.

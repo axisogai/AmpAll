@@ -189,6 +189,9 @@ namespace AmpAll.PresetFormat
         public byte[] OriginalBytes { get { return (byte[])_originalBytes.Clone(); } }
         public byte[] TrailingBytes { get { return (byte[])_trailingBytes.Clone(); } }
         public bool IsComplete { get; private set; }
+        public IList<string> StructureIssues { get; private set; }
+        public bool IsStructurallyValid { get { return StructureIssues.Count == 0; } }
+        public bool CanEdit { get { return IsComplete && IsStructurallyValid; } }
         public int ParsedLength { get; private set; }
 
         private PresetDocument(byte[] original, List<PresetRecord> records, byte[] trailing, bool complete, int parsedLength, IList<string>? symbolNames)
@@ -198,7 +201,110 @@ namespace AmpAll.PresetFormat
             _trailingBytes = (byte[])trailing.Clone();
             _symbolNames = symbolNames == null ? null : new List<string>(symbolNames).AsReadOnly();
             IsComplete = complete;
+            StructureIssues = ValidateStructure(records);
             ParsedLength = parsedLength;
+        }
+
+        // Validate only structural contracts supported by the captured AMPLIFi
+        // sample/documentation. Unknown parameter semantics remain loss-preserved.
+        private static IList<string> ValidateStructure(IList<PresetRecord> records)
+        {
+            var issues = new List<string>();
+            int section = 0;
+            int activeBlockIndex = -1;
+            bool countSeen = false;
+            int declaredParameterCount = -1;
+            int parameterCount = 0;
+
+            Action finishBlock = () =>
+            {
+                if (activeBlockIndex >= 0 && countSeen && declaredParameterCount >= 0 &&
+                    declaredParameterCount != parameterCount)
+                {
+                    issues.Add("DSP block at record " + activeBlockIndex.ToString(CultureInfo.InvariantCulture) +
+                        " declares " + declaredParameterCount.ToString(CultureInfo.InvariantCulture) +
+                        " parameters, but " + parameterCount.ToString(CultureInfo.InvariantCulture) + " were found.");
+                }
+                activeBlockIndex = -1;
+                countSeen = false;
+                declaredParameterCount = -1;
+                parameterCount = 0;
+            };
+
+            for (int i = 0; i < records.Count; i++)
+            {
+                PresetRecord current = records[i];
+                if (current.Key == Int32.MinValue)
+                {
+                    finishBlock();
+                    if (!current.IsInteger)
+                        issues.Add("SECTION at record " + i.ToString(CultureInfo.InvariantCulture) + " must use type 2 (Int32).");
+                    section = current.IsInteger ? current.Int32Value : 0;
+                    continue;
+                }
+
+                if (current.Key == Int32.MinValue + 2)
+                {
+                    finishBlock();
+                    if (current.Type != 0)
+                        issues.Add("SECTION_END at record " + i.ToString(CultureInfo.InvariantCulture) + " must use type 0.");
+                    section = 0;
+                    continue;
+                }
+
+                if (current.Key == Int32.MinValue + 3)
+                {
+                    if (section == 1)
+                    {
+                        finishBlock();
+                        activeBlockIndex = i;
+                        if (!current.IsEnum)
+                            issues.Add("BLOCK at record " + i.ToString(CultureInfo.InvariantCulture) + " must use type 7 (symbol ID).");
+                    }
+                    continue;
+                }
+
+                if (current.Key == Int32.MinValue + 5)
+                {
+                    if (section == 1 && activeBlockIndex >= 0 && !current.IsEnum)
+                        issues.Add("FLOW at record " + i.ToString(CultureInfo.InvariantCulture) + " must use type 7 (symbol ID).");
+                    continue;
+                }
+
+                if (current.Key == Int32.MinValue + 6)
+                {
+                    if (section == 1)
+                    {
+                        if (activeBlockIndex < 0)
+                        {
+                            issues.Add("PARAM_COUNT at record " + i.ToString(CultureInfo.InvariantCulture) + " is outside a DSP block.");
+                        }
+                        else if (countSeen)
+                        {
+                            issues.Add("DSP block at record " + activeBlockIndex.ToString(CultureInfo.InvariantCulture) + " contains more than one PARAM_COUNT.");
+                        }
+                        else
+                        {
+                            countSeen = true;
+                            if (!current.IsInteger)
+                                issues.Add("PARAM_COUNT at record " + i.ToString(CultureInfo.InvariantCulture) + " must use type 2 (Int32).");
+                            else if (current.Int32Value < 0)
+                                issues.Add("PARAM_COUNT at record " + i.ToString(CultureInfo.InvariantCulture) + " cannot be negative.");
+                            else
+                                declaredParameterCount = current.Int32Value;
+                            if (parameterCount != 0)
+                                issues.Add("PARAM_COUNT at record " + i.ToString(CultureInfo.InvariantCulture) + " appears after parameter records.");
+                        }
+                    }
+                    continue;
+                }
+
+                if (section == 1 && activeBlockIndex >= 0 && current.Key >= 0)
+                    parameterCount++;
+            }
+
+            finishBlock();
+            return issues.AsReadOnly();
         }
 
         public static PresetDocument Parse(byte[] bytes, IList<string>? symbolNames)
@@ -302,8 +408,10 @@ namespace AmpAll.PresetFormat
         public PresetDocument ReplaceRecord(int index, PresetRecord replacement)
         {
             if (replacement == null) throw new ArgumentNullException("replacement");
-            if (!IsComplete)
-                throw new InvalidOperationException("Incomplete preset documents are read-only and cannot be modified.");
+            if (!CanEdit)
+                throw new InvalidOperationException(!IsComplete
+                    ? "Incomplete preset documents are read-only and cannot be modified."
+                    : "Structurally inconsistent preset documents are read-only and cannot be modified.");
             if (index < 0 || index >= _records.Count) throw new ArgumentOutOfRangeException("index");
             PresetRecord current = _records[index];
             if (replacement.Key != current.Key || replacement.Type != current.Type)

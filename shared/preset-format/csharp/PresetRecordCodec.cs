@@ -110,7 +110,12 @@ namespace AmpAll.PresetFormat
         public PresetRecord WithText(string value)
         {
             Ensure(HasText, "Only text records can be edited this way.");
-            byte[] text = Encoding.ASCII.GetBytes((value ?? String.Empty) + '\0');
+            value = value ?? String.Empty;
+            if (value.IndexOf('\0') >= 0)
+                throw new ArgumentException("Text values cannot contain a NUL character.", "value");
+            if (value.Any(ch => ch > 0x7F))
+                throw new ArgumentException("Preset names support ASCII characters only; non-ASCII input was rejected to prevent lossy conversion.", "value");
+            byte[] text = Encoding.ASCII.GetBytes(value + '\0');
             byte[] payload = new byte[text.Length];
             Buffer.BlockCopy(text, 0, payload, 0, text.Length);
             return new PresetRecord(Key, Type, payload, Offset, 0) { SymbolName = SymbolName };

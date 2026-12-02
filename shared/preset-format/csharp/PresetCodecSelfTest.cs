@@ -243,6 +243,7 @@ public static class PresetCodecSelfTest
     }
 
 
+    // Exhaustive offline boundary cases for incomplete and unsupported binary records.
     private static void TestParserBoundaryMatrix()
     {
         for (int headerLength = 1; headerLength < 6; headerLength++)

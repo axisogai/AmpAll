@@ -134,6 +134,7 @@ public static class PresetCodecSelfTest
         Assert(wrongTypeFloatRejected, "Float edit rejects a non-float record");
 
         TestPrimitiveTypeEdits();
+        TestParserBoundaryMatrix();
         TestMalformedRecords(names);
         TestMalformedSectionMarker(names);
         TestSectionEndResetsSection(names);
@@ -239,6 +240,104 @@ public static class PresetCodecSelfTest
             "Record offsets remain contiguous after primitive text resizing");
         Assert(Equal(doc.ToByteArray(), source),
             "Primitive edits do not mutate the original document");
+    }
+
+
+    private static void TestParserBoundaryMatrix()
+    {
+        for (int headerLength = 1; headerLength < 6; headerLength++)
+        {
+            byte[] truncatedHeader = new byte[headerLength];
+            for (int i = 0; i < truncatedHeader.Length; i++) truncatedHeader[i] = (byte)(0xA0 + i);
+            var parsed = PresetDocument.Parse(truncatedHeader, null);
+            Assert(!parsed.IsComplete && parsed.Records.Count == 0,
+                "Every partial record-header length is rejected: " + headerLength);
+            Assert(Equal(parsed.TrailingBytes, truncatedHeader),
+                "Every partial record-header byte is preserved: " + headerLength);
+            Assert(Equal(parsed.ToByteArray(), truncatedHeader),
+                "Every partial record-header round-trips: " + headerLength);
+        }
+
+        for (int payloadLength = 0; payloadLength < 4; payloadLength++)
+        {
+            var bytes = new List<byte>();
+            Add(bytes, 123, 2, new byte[payloadLength]);
+            byte[] fixture = bytes.ToArray();
+            var parsed = PresetDocument.Parse(fixture, null);
+            Assert(!parsed.IsComplete && parsed.Records.Count == 0,
+                "Every truncated fixed-width payload is rejected: " + payloadLength);
+            Assert(Equal(parsed.TrailingBytes, fixture),
+                "Every truncated fixed-width payload is preserved: " + payloadLength);
+        }
+
+        for (int lengthBytes = 0; lengthBytes < 4; lengthBytes++)
+        {
+            var bytes = new List<byte>();
+            bytes.AddRange(BitConverter.GetBytes(123));
+            bytes.AddRange(BitConverter.GetBytes((ushort)4));
+            byte[] prefix = BitConverter.GetBytes(3);
+            for (int i = 0; i < lengthBytes; i++) bytes.Add(prefix[i]);
+            byte[] fixture = bytes.ToArray();
+            var parsed = PresetDocument.Parse(fixture, null);
+            Assert(!parsed.IsComplete && parsed.Records.Count == 0,
+                "Every truncated text-length prefix is rejected: " + lengthBytes);
+            Assert(Equal(parsed.TrailingBytes, fixture),
+                "Every truncated text-length prefix is preserved: " + lengthBytes);
+        }
+
+        foreach (int invalidLength in new[] { -1, Int32.MinValue, 1, Int32.MaxValue })
+        {
+            var bytes = new List<byte>();
+            bytes.AddRange(BitConverter.GetBytes(123));
+            bytes.AddRange(BitConverter.GetBytes((ushort)4));
+            bytes.AddRange(BitConverter.GetBytes(invalidLength));
+            byte[] fixture = bytes.ToArray();
+            var parsed = PresetDocument.Parse(fixture, null);
+            Assert(!parsed.IsComplete && parsed.Records.Count == 0,
+                "Invalid text length is rejected: " + invalidLength);
+            Assert(Equal(parsed.TrailingBytes, fixture),
+                "Invalid text length bytes are preserved: " + invalidLength);
+        }
+
+        var emptyTextBytes = new List<byte>();
+        Add(emptyTextBytes, 200, 4, new byte[0]);
+        var emptyText = PresetDocument.Parse(emptyTextBytes.ToArray(), null);
+        Assert(emptyText.IsComplete && emptyText.Records.Count == 1 && emptyText.Records[0].TextValue == String.Empty,
+            "Zero-length text payload parses as an empty value");
+        Assert(Equal(emptyText.ToByteArray(), emptyTextBytes.ToArray()),
+            "Zero-length text payload round-trips byte-for-byte");
+
+        var unterminatedTextBytes = new List<byte>();
+        Add(unterminatedTextBytes, 201, 4, Encoding.ASCII.GetBytes("ABC"));
+        var unterminatedText = PresetDocument.Parse(unterminatedTextBytes.ToArray(), null);
+        Assert(unterminatedText.IsComplete && unterminatedText.Records[0].TextValue == "ABC",
+            "Text payload without a NUL terminator is parsed without inventing bytes");
+        Assert(Equal(unterminatedText.ToByteArray(), unterminatedTextBytes.ToArray()),
+            "Text payload without a NUL terminator is preserved exactly");
+
+        var validThenUnknown = new List<byte>();
+        Add(validThenUnknown, 202, 2, BitConverter.GetBytes(42));
+        validThenUnknown.AddRange(BitConverter.GetBytes(203));
+        validThenUnknown.AddRange(BitConverter.GetBytes((ushort)99));
+        validThenUnknown.Add(0xDE);
+        byte[] mixedFixture = validThenUnknown.ToArray();
+        var mixed = PresetDocument.Parse(mixedFixture, null);
+        Assert(!mixed.IsComplete && mixed.Records.Count == 1 && mixed.Records[0].Int32Value == 42,
+            "Valid records before an unsupported record remain available");
+        byte[] unsupportedTail = new byte[mixedFixture.Length - mixed.Records[0].EncodedLength];
+        Array.Copy(mixedFixture, mixed.Records[0].EncodedLength, unsupportedTail, 0, unsupportedTail.Length);
+        Assert(Equal(mixed.TrailingBytes, unsupportedTail),
+            "Unsupported record and following bytes are preserved as the exact tail");
+        Assert(Equal(mixed.ToByteArray(), mixedFixture),
+            "Valid prefix plus unsupported tail round-trips byte-for-byte");
+
+        var unknownNegativeKey = new List<byte>();
+        Add(unknownNegativeKey, unchecked((int)0x81234567), 2, BitConverter.GetBytes(-7654321));
+        var negativeKeyDoc = PresetDocument.Parse(unknownNegativeKey.ToArray(), null);
+        Assert(negativeKeyDoc.IsComplete && negativeKeyDoc.Records[0].KeyName == "KEY:0x81234567",
+            "Unknown negative key retains its unsigned hexadecimal identity");
+        Assert(Equal(negativeKeyDoc.ToByteArray(), unknownNegativeKey.ToArray()),
+            "Unknown negative key record round-trips byte-for-byte");
     }
 
     private static void TestMalformedSymbolIndexes()

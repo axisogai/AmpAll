@@ -363,9 +363,16 @@ namespace AMPLIFiRemoteTest
                 if (parameters.Count != ReadInt(profile, "ParameterCount"))
                     throw new FormatException("ParameterCount inválido em " + block + "/" + effect + ".");
                 string observed = ReadStringList(profile, "ObservedIn");
-                PresetBlock? activeBlock = document == null ? null : document.Blocks.FirstOrDefault(b =>
-                    String.Equals(b.BlockName, block, StringComparison.Ordinal) &&
-                    String.Equals(b.FlowName, effect, StringComparison.Ordinal));
+                PresetBlock? activeBlock = null;
+                bool ambiguousBlock = false;
+                if (document != null)
+                {
+                    var matchingBlocks = document.Blocks.Where(b =>
+                        String.Equals(b.BlockName, block, StringComparison.Ordinal) &&
+                        String.Equals(b.FlowName, effect, StringComparison.Ordinal)).Take(2).ToList();
+                    if (matchingBlocks.Count == 1) activeBlock = matchingBlocks[0];
+                    else if (matchingBlocks.Count > 1) ambiguousBlock = true;
+                }
 
                 foreach (object rawParameter in parameters)
                 {
@@ -374,12 +381,17 @@ namespace AMPLIFiRemoteTest
                     int key = ReadInt(parameter, "Key");
                     int type = ReadInt(parameter, "Type");
                     string symbol = ReadString(parameter, "SymbolName");
-                    bool found = activeBlock != null && activeBlock.Parameters.Any(p =>
+                    int matchCount = activeBlock == null ? 0 : activeBlock.Parameters.Count(p =>
                         p.Key == key && p.Type == type &&
                         String.Equals(p.SymbolName, symbol, StringComparison.Ordinal));
-                    int row = form._grid.Rows.Add(block, effect, symbol, key, type, observed,
-                        activeBlock == null ? "Perfil não está no preset aberto" : (found ? "Encontrado" : "Não encontrado (chave/tipo/nome)"));
-                    if (activeBlock != null && found)
+                    bool found = matchCount == 1;
+                    string matchStatus = ambiguousBlock
+                        ? "Bloco/modelo duplicado no preset (comparação ambígua)"
+                        : activeBlock == null ? "Perfil não está no preset aberto"
+                        : matchCount > 1 ? "Parâmetro duplicado no preset (comparação ambígua)"
+                        : found ? "Encontrado" : "Não encontrado (chave/tipo/nome)";
+                    int row = form._grid.Rows.Add(block, effect, symbol, key, type, observed, matchStatus);
+                    if (found)
                         form._grid.Rows[row].DefaultCellStyle.ForeColor = System.Drawing.Color.DarkGreen;
                     total++;
                 }

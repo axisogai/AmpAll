@@ -194,10 +194,14 @@ namespace AmpAll.PresetFormat
         public IList<string> StructureIssues { get; private set; }
         public IList<string> SymbolResolutionIssues { get; private set; }
         public bool IsStructurallyValid { get { return StructureIssues.Count == 0; } }
-        public bool CanEdit { get { return IsComplete && IsStructurallyValid; } }
+        public bool ProvenanceRequired { get; private set; }
+        public bool ProvenanceVerified { get; private set; }
+        public IList<string> ProvenanceIssues { get; private set; }
+        public bool CanEdit { get { return IsComplete && IsStructurallyValid && (!ProvenanceRequired || ProvenanceVerified); } }
         public int ParsedLength { get; private set; }
 
-        private PresetDocument(byte[] original, List<PresetRecord> records, byte[] trailing, bool complete, int parsedLength, IList<string>? symbolNames)
+        private PresetDocument(byte[] original, List<PresetRecord> records, byte[] trailing, bool complete, int parsedLength, IList<string>? symbolNames,
+            bool provenanceRequired = false, bool provenanceVerified = true, IList<string>? provenanceIssues = null)
         {
             _originalBytes = (byte[])original.Clone();
             _records = records;
@@ -208,6 +212,9 @@ namespace AmpAll.PresetFormat
             IsComplete = complete;
             PresetNameRecordIndex = FindPresetNameRecordIndex(records);
             StructureIssues = ValidateStructure(records);
+            ProvenanceRequired = provenanceRequired;
+            ProvenanceVerified = provenanceVerified;
+            ProvenanceIssues = provenanceIssues == null ? new List<string>().AsReadOnly() : new List<string>(provenanceIssues).AsReadOnly();
             ParsedLength = parsedLength;
         }
 
@@ -531,7 +538,8 @@ namespace AmpAll.PresetFormat
                 offset = checked(offset + encoded.Length);
             }
 
-            var updated = new PresetDocument(_originalBytes, copy, _trailingBytes, IsComplete, offset, _symbolNames);
+            var updated = new PresetDocument(_originalBytes, copy, _trailingBytes, IsComplete, offset, _symbolNames,
+                ProvenanceRequired, ProvenanceVerified, ProvenanceIssues);
             if (!updated.IsStructurallyValid)
                 throw new InvalidOperationException("The edit would produce a structurally inconsistent preset document.");
             return updated;
@@ -584,6 +592,19 @@ namespace AmpAll.PresetFormat
             if (index < 0)
                 throw new InvalidOperationException("A unique SYM:Gain text record in the preset-info (PS) section was not identified; renaming is blocked.");
             return ReplaceRecord(index, _records[index].WithText(value));
+        }
+
+        /// <summary>
+        /// Applies file-origin provenance to a parsed document. Unverified files remain
+        /// inspectable but cannot be edited or saved through model-level APIs.
+        /// </summary>
+        public PresetDocument WithProvenanceVerification(bool verified, string issue)
+        {
+            var issues = verified ? new List<string>() : new List<string> {
+                String.IsNullOrWhiteSpace(issue) ? "Capture provenance could not be verified." : issue
+            };
+            return new PresetDocument(_originalBytes, new List<PresetRecord>(_records), _trailingBytes,
+                IsComplete, ParsedLength, _symbolNames, true, verified, issues);
         }
 
         public PresetRecord? FindParameter(string blockName, string parameterName)

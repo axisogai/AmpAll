@@ -12,7 +12,7 @@ This is the first shared-runtime implementation of the AMPLIFi active-preset rec
 - Retains an unparsed tail if an unknown type, malformed length or truncated record is encountered.
 - Separately validates confirmed structural marker types and each present DSP `PARAM_COUNT` against the following parameter records. A byte-complete but structurally inconsistent document remains readable but is not editable or saveable.
 - Supports local replacement of Boolean, integer/enum and Single values. The Windows editor exposes text editing only for the uniquely identified `SYM:Gain` record in the preset-info (PS) section; other type-4 records remain read-only. Text edits are restricted to ASCII; non-ASCII input is rejected rather than silently replaced.
-- Exposes a read-only DSP block view with resolved BLOCK/FLOW names and named parameter lookup.
+- Exposes a read-only DSP block view with resolved BLOCK/FLOW names and named parameter lookup; `FindParameter` returns a record only when exactly one block and exactly one parameter match, otherwise it returns unresolved (`null`).
 - Separates the preset-info section from the DSP section when grouping blocks.
 - Supports local preset renaming without changing the source file.
 - Re-encodes edited records while preserving unknown records and the unparsed tail. An unchanged parse returns the original byte array exactly.
@@ -64,6 +64,6 @@ A successful Windows build validates local parsing and editing only. It does not
 
 ## Windows local binary editor
 
-The Windows build adds an **Editor preset binário** entry point for a captured active-preset .bin plus the symbol index .txt exported by the read-only probe. It displays decoded DSP blocks and symbol parameters, permits edits only for supported fixed-width record types and renames only the uniquely identified `SYM:Gain` text record in the PS section, and saves through PresetFileStore.SaveNewFile to a new local path. Unresolved symbol IDs are shown with their numeric `SYM #`, `BLOCK #`, or `FLOW #` fallback, and the diagnostics area reports the resolution warnings with the full list available as a tooltip; no name is guessed. Unknown records and trailing bytes remain untouched. This editor has no transport dependency and does not send changes to the amplifier.
+The Windows build adds an **Editor preset binário** entry point for a captured active-preset .bin plus the symbol index .txt exported by the read-only probe. It displays decoded DSP blocks and symbol parameters, permits edits only for supported fixed-width record types and renames only the uniquely identified `SYM:Gain` text record in the PS section, and saves through PresetFileStore.SaveNewFile to a new local path. Unresolved symbol IDs are shown with their numeric `SYM #`, `BLOCK #`, or `FLOW #` fallback, and the diagnostics area reports the resolution warnings with the full list available as a tooltip; no name is guessed. The effect-registry comparison also refuses to label duplicate blocks or duplicate matching parameters as a confirmed match. Unknown records and trailing bytes remain untouched. This editor has no transport dependency and does not send changes to the amplifier.
 
 Build integration note: UI launcher patch uses UTF-8 base64 expansion in the Windows workflow to avoid PowerShell here-string parsing differences.

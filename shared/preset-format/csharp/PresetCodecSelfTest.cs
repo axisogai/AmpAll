@@ -36,6 +36,10 @@ public static class PresetCodecSelfTest
         catch (InvalidOperationException) { incompleteRenameRejected = true; }
         Assert(incompleteRenameRejected, "Incomplete document cannot be renamed through WithName");
         Assert(Equal(doc.ToByteArray(), source), "Incomplete document remains exactly readable and round-trippable");
+        byte[] completeFixture = new byte[source.Length - 3];
+        Array.Copy(source, completeFixture, completeFixture.Length);
+        var editableDoc = PresetDocument.Parse(completeFixture, names);
+        Assert(editableDoc.IsComplete, "Editable fixture excludes the malformed trailing bytes");
         Assert(doc.Records[5].KeyName == "BLOCK", "BLOCK marker");
         Assert(doc.Records[5].Int32Value == 2, "BLOCK ID");
         Assert(doc.Records[5].SymbolName == null, "Marker payload is not key symbol");
@@ -46,10 +50,10 @@ public static class PresetCodecSelfTest
         Assert(doc.Records[6].KeyName == "FLOW", "FLOW marker");
         Assert(doc.Records[7].SymbolName == "Delay", "Exact symbol mapping");
         Assert(doc.Name == "Lead the Way", "Preset name from info section");
-        var renamed = doc.WithName("Local Name");
+        var renamed = editableDoc.WithName("Local Name");
         Assert(renamed.Name == "Local Name", "Local preset rename");
         Assert(renamed.Records[2].RawPayload[renamed.Records[2].RawPayload.Length - 1] == 0, "Edited name remains NUL terminated");
-        var shortName = doc.WithName("X");
+        var shortName = editableDoc.WithName("X");
         byte[] shortNameBytes = shortName.ToByteArray();
         var shortNameParsed = PresetDocument.Parse(shortNameBytes, names);
         Assert(shortName.Name == "X" && shortNameParsed.Name == "X", "Shorter preset name round-trip");
@@ -61,7 +65,7 @@ public static class PresetCodecSelfTest
         Assert(Equal(shortNameParsed.TrailingBytes, new byte[] { 0xAA, 0xBB, 0xCC }),
             "Trailing bytes survive shorter text edit");
 
-        var longName = doc.WithName("A Much Longer Local Preset Name");
+        var longName = editableDoc.WithName("A Much Longer Local Preset Name");
         byte[] longNameBytes = longName.ToByteArray();
         var longNameParsed = PresetDocument.Parse(longNameBytes, names);
         Assert(longName.Name == "A Much Longer Local Preset Name" &&
@@ -94,11 +98,11 @@ public static class PresetCodecSelfTest
             "Trailing bytes survive resize sequence followed by parameter edit");
 
         bool nonAsciiNameRejected = false;
-        try { doc.WithName("Preset japonês 音"); }
+        try { editableDoc.WithName("Preset japonês 音"); }
         catch (ArgumentException) { nonAsciiNameRejected = true; }
         Assert(nonAsciiNameRejected, "Non-ASCII preset name is rejected instead of lossy replacement");
         bool embeddedNulNameRejected = false;
-        try { doc.WithName("Preset" + '\0' + "Name"); }
+        try { editableDoc.WithName("Preset" + '\0' + "Name"); }
         catch (ArgumentException) { embeddedNulNameRejected = true; }
         Assert(embeddedNulNameRejected, "Embedded NUL in preset name is rejected");
         Assert(doc.Name == "Lead the Way", "Rejected name edits leave original document unchanged");
@@ -107,7 +111,7 @@ public static class PresetCodecSelfTest
         var gate = doc.FindParameter("GuitarProc", "GateEnableState")
             ?? throw new Exception("Preset codec self-test failed: Boolean parameter lookup");
         Assert(gate.IsBoolean && gate.BooleanValue, "Boolean parameter typing");
-        var gateOff = doc.ReplaceRecord(8, gate.WithBoolean(false));
+        var gateOff = editableDoc.ReplaceRecord(8, gate.WithBoolean(false));
         var gateOffParsed = PresetDocument.Parse(gateOff.ToByteArray(), names);
         var reparsedGate = gateOffParsed.FindParameter("GuitarProc", "GateEnableState")
             ?? throw new Exception("Preset codec self-test failed: edited Boolean lookup");
@@ -118,7 +122,7 @@ public static class PresetCodecSelfTest
         Assert(Equal(doc.ToByteArray(), source), "Byte-for-byte unchanged round trip");
         Assert(doc.TrailingBytes.Length == 3, "Trailing bytes retained");
 
-        var edited = doc.ReplaceRecord(7, doc.Records[7].WithSingle(0.75f));
+        var edited = editableDoc.ReplaceRecord(7, editableDoc.Records[7].WithSingle(0.75f));
         byte[] editedBytes = edited.ToByteArray();
         Assert(editedBytes.Length == source.Length, "Same-size edit retains document length");
         Assert(editedBytes[editedBytes.Length - 1] == 0xCC, "Tail survives edit");
@@ -129,7 +133,7 @@ public static class PresetCodecSelfTest
         // Float persistence must preserve the exact IEEE-754 value, not merely a
         // display-rounded approximation. Include the value used in the manual UI test.
         const float manualFloatValue = 0.456789f;
-        var preciseFloatEdit = doc.ReplaceRecord(7, doc.Records[7].WithSingle(manualFloatValue));
+        var preciseFloatEdit = editableDoc.ReplaceRecord(7, editableDoc.Records[7].WithSingle(manualFloatValue));
         var preciseFloatParsed = PresetDocument.Parse(preciseFloatEdit.ToByteArray(), names);
         Assert(SameSingle(preciseFloatParsed.Records[7].SingleValue, manualFloatValue),
             "Float edit preserves exact IEEE-754 bits through serialization and parse");
@@ -173,18 +177,15 @@ public static class PresetCodecSelfTest
             // Repeat the resize/edit path on a complete document, persist it to a
             // distinct file, and reopen it through the same local file store used by
             // the Windows editor. The original source must remain byte-for-byte intact.
-            byte[] completeSource = new byte[source.Length - 3];
-            Array.Copy(source, completeSource, completeSource.Length);
-            var completeDocument = PresetDocument.Parse(completeSource, names);
-            Assert(completeDocument.IsComplete, "Complete local-save fixture parses completely");
+            Assert(editableDoc.IsComplete, "Complete local-save fixture parses completely");
             bool replacementIdentityRejected = false;
-            try { completeDocument.ReplaceRecord(7, completeDocument.Records[8]); }
+            try { editableDoc.ReplaceRecord(7, editableDoc.Records[8]); }
             catch (InvalidOperationException) { replacementIdentityRejected = true; }
             Assert(replacementIdentityRejected, "Record replacement must preserve key and type");
-            PresetFileStore.SaveNewFile(completeDocument.WithName("Saved Copy"), copyPath);
+            PresetFileStore.SaveNewFile(editableDoc.WithName("Saved Copy"), copyPath);
             var saved = PresetFileStore.Load(copyPath, symbolsPath);
             Assert(saved.IsComplete && saved.Name == "Saved Copy", "Complete local create-new save");
-            var completeResized = completeDocument.WithName("A Much Longer Local Preset Name");
+            var completeResized = editableDoc.WithName("A Much Longer Local Preset Name");
             completeResized = completeResized.WithName("X");
             completeResized = completeResized.WithName("Mid-size Name");
             var completeEdited = completeResized.ReplaceRecord(7,

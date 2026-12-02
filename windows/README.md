@@ -21,13 +21,15 @@ Tracked additions include:
 - `../shared/preset-format/csharp/PresetRecordCodec.cs` and `PresetFileStore.cs`: shared local preset parser, editor model and create-new file store.
 - `../shared/preset-format/csharp/PresetCodecSelfTest.cs`: offline byte-level regression tests.
 
-The Windows workflow runs the codec self-tests, applies the overlays, validates the binary-editor UI wiring, and compiles the .NET Framework 4.8 application. The workflow passed on merge commit `72320dfa9a0b03790029525b74083beb16dc47aa`. CI success verifies local code and compilation; it does not establish hardware compatibility.
+The Windows workflow runs the codec self-tests, applies the overlays, validates the binary-editor UI wiring, and compiles the .NET Framework 4.8 application. Build 116 passed on commit `478423c936dcfd5c47ef7f95a2de3278fc0a9b67`. CI success verifies local code and compilation; it does not establish hardware compatibility.
 
 ## Local preset editor
 
 The **Editor preset binário** opens a captured active-preset `.bin` and its matching symbol-index `.txt`. It displays decoded DSP blocks and supported symbol parameters. Edits are local only and are saved as a new file; an existing file is never overwritten. Unknown records and unparsed trailing bytes are preserved. Variable-length preset-name edits recalculate subsequent record offsets.
 
-Non-ASCII preset names are currently rejected because the amplifier's accepted character encoding has not been established. Do not treat kanji rejection as a UI defect or attempt lossy conversion. Manual Build 111 short-name/long-name save-and-reopen validation remains pending.
+The Build 116 application passed a manual local test: the preset was opened, renamed with different name lengths, saved to new files, and reopened successfully. Automated regression tests additionally verify a fixed-width parameter edit survives repeated renames and disk save/reopen, while the original source file remains unchanged.
+
+Non-ASCII preset names are currently rejected because the amplifier's accepted character encoding has not been established. Do not treat kanji rejection as a UI defect or attempt lossy conversion.
 
 ## Safety boundary
 

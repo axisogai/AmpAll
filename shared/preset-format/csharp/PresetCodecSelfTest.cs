@@ -177,6 +177,10 @@ public static class PresetCodecSelfTest
             Array.Copy(source, completeSource, completeSource.Length);
             var completeDocument = PresetDocument.Parse(completeSource, names);
             Assert(completeDocument.IsComplete, "Complete local-save fixture parses completely");
+            bool replacementIdentityRejected = false;
+            try { completeDocument.ReplaceRecord(7, completeDocument.Records[8]); }
+            catch (InvalidOperationException) { replacementIdentityRejected = true; }
+            Assert(replacementIdentityRejected, "Record replacement must preserve key and type");
             PresetFileStore.SaveNewFile(completeDocument.WithName("Saved Copy"), copyPath);
             var saved = PresetFileStore.Load(copyPath, symbolsPath);
             Assert(saved.IsComplete && saved.Name == "Saved Copy", "Complete local create-new save");

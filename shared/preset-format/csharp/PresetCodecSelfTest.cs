@@ -65,6 +65,25 @@ public static class PresetCodecSelfTest
         Assert(Equal(longNameParsed.TrailingBytes, new byte[] { 0xAA, 0xBB, 0xCC }),
             "Trailing bytes survive longer text edit");
 
+        // Exercise repeated variable-length replacements on the already edited document,
+        // then modify a later fixed-width parameter using the updated record layout.
+        var resizedAgain = longName.WithName("X");
+        resizedAgain = resizedAgain.WithName("A Much Longer Local Preset Name");
+        resizedAgain = resizedAgain.WithName("Mid-size Name");
+        byte[] resizedAgainBytes = resizedAgain.ToByteArray();
+        var resizedAgainParsed = PresetDocument.Parse(resizedAgainBytes, names);
+        Assert(resizedAgainParsed.Name == "Mid-size Name", "Repeated variable-length rename sequence");
+        Assert(resizedAgain.Records[3].Offset == resizedAgain.Records[2].Offset + resizedAgain.Records[2].EncodedLength,
+            "Offsets remain contiguous after repeated variable-length edits");
+        Assert(Math.Abs(resizedAgainParsed.Records[7].SingleValue - 0.5f) < 0.00001f,
+            "Following parameter survives repeated variable-length edits");
+        var resizedParameter = resizedAgain.ReplaceRecord(7, resizedAgain.Records[7].WithSingle(0.875f));
+        var resizedParameterParsed = PresetDocument.Parse(resizedParameter.ToByteArray(), names);
+        Assert(Math.Abs(resizedParameterParsed.Records[7].SingleValue - 0.875f) < 0.00001f,
+            "Fixed-width parameter remains editable after repeated text resizing");
+        Assert(Equal(resizedParameterParsed.TrailingBytes, new byte[] { 0xAA, 0xBB, 0xCC }),
+            "Trailing bytes survive resize sequence followed by parameter edit");
+
         bool nonAsciiNameRejected = false;
         try { doc.WithName("Preset japonês 音"); }
         catch (ArgumentException) { nonAsciiNameRejected = true; }

@@ -526,7 +526,7 @@ public static class PresetCodecSelfTest
     {
         var bytes = new List<byte>();
         Add(bytes, Int32.MinValue, 2, BitConverter.GetBytes(2));
-        Add(bytes, 0, 4, Encoding.ASCII.GetBytes("Structure Fixture\\0"));
+        Add(bytes, 0, 4, Encoding.ASCII.GetBytes("Structure Fixture\0"));
         Add(bytes, Int32.MinValue + 2, 0, new byte[0]);
         Add(bytes, Int32.MinValue, 2, BitConverter.GetBytes(1));
         Add(bytes, Int32.MinValue + 3, 7, BitConverter.GetBytes(2));

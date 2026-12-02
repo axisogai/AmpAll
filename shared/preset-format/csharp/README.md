@@ -10,6 +10,7 @@ This is the first shared-runtime implementation of the AMPLIFi active-preset rec
 - Identifies reserved structural keys: SECTION, MAGIC, SECTION_END, BLOCK, FLOW and PARAM_COUNT.
 - Retains each record's original key, type, payload, offset and order.
 - Retains an unparsed tail if an unknown type, malformed length or truncated record is encountered.
+- Separately validates confirmed structural marker types and each present DSP `PARAM_COUNT` against the following parameter records. A byte-complete but structurally inconsistent document remains readable but is not editable or saveable.
 - Supports local replacement of Boolean, integer/enum, Single and NUL-terminated text values. Text edits are restricted to ASCII; non-ASCII input is rejected rather than silently replaced.
 - Exposes a read-only DSP block view with resolved BLOCK/FLOW names and named parameter lookup.
 - Separates the preset-info section from the DSP section when grouping blocks.
@@ -23,8 +24,8 @@ This is the first shared-runtime implementation of the AMPLIFi active-preset rec
 var names = SymbolTableText.ParseIndex(File.ReadAllText(symbolIndexPath));
 var preset = PresetDocument.Parse(File.ReadAllBytes(presetPath), names);
 
-if (!preset.IsComplete)
-    throw new InvalidDataException("Preset contains an unparsed tail; inspect before editing.");
+if (!preset.CanEdit)
+    throw new InvalidDataException("Preset is incomplete or structurally inconsistent; inspect before editing.");
 
 int recordIndex = -1;
 for (int i = 0; i < preset.Records.Count; i++)
@@ -53,7 +54,7 @@ The snippet is illustrative: callers must determine the record index explicitly 
 
 ## Self-test and build validation
 
-`PresetCodecSelfTest.Run()` covers symbol mapping, marker identification, malformed and truncated records, malformed section markers, unknown-key preservation, tail retention, exact unchanged round-trip, local Boolean/float/text edits, create-new save behavior, and optional, duplicate, malformed, empty, or non-contiguous symbol indexes.
+`PresetCodecSelfTest.Run()` covers symbol mapping, marker identification, malformed and truncated records, malformed section markers, DSP parameter-count consistency, unknown-key preservation, tail retention, exact unchanged round-trip, local Boolean/float/text edits, create-new save behavior, and optional, duplicate, malformed, empty, or non-contiguous symbol indexes.
 
 The Windows workflow compiles and executes the self-test with the .NET SDK in a temporary nullable-enabled test project. It then injects `PresetRecordCodec.cs` and `PresetFileStore.cs` into the Windows application's .NET Framework 4.8 project and builds the application. The self-test and build are offline: they do not open a COM port, connect to Bluetooth, or send commands to an amplifier.
 

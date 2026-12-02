@@ -28,6 +28,8 @@ namespace AmpAll.PresetFormat
         {
             if (document == null) throw new ArgumentNullException("document");
             if (String.IsNullOrWhiteSpace(destinationPath)) throw new ArgumentException("Destination path is required.", "destinationPath");
+            if (!document.IsComplete)
+                throw new InvalidOperationException("Incomplete preset documents are read-only and cannot be saved.");
             byte[] bytes = document.ToByteArray();
             using (var stream = new FileStream(destinationPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {

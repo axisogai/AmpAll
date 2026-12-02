@@ -155,6 +155,7 @@ public static class PresetCodecSelfTest
         TestSectionEndResetsSection(names);
         TestMissingSymbolIndex(source);
         TestAmbiguousSymbolResolution();
+        TestDuplicateNamedLookupTargets();
 
         var index = SymbolTableText.ParseIndex("0000;Gain\r\n0001;Delay\r\n0002;GuitarProc\r\n0003;TapeEcho\r\n");
         Assert(index.Count == 4 && index[3] == "TapeEcho", "Symbol index import");
@@ -455,6 +456,41 @@ public static class PresetCodecSelfTest
         try { SymbolTableText.ParseIndex("0000;Gain\n0001;\n"); }
         catch (FormatException) { emptyNameRejected = true; }
         Assert(emptyNameRejected, "Text symbol index rejects an empty symbol name");
+    }
+
+    private static void TestDuplicateNamedLookupTargets()
+    {
+        var names = new List<string> { "Drive", "Amp", "Effect" };
+
+        var duplicateParameters = new List<byte>();
+        Add(duplicateParameters, Int32.MinValue, 2, BitConverter.GetBytes(1));
+        Add(duplicateParameters, Int32.MinValue + 3, 7, BitConverter.GetBytes(1));
+        Add(duplicateParameters, Int32.MinValue + 5, 7, BitConverter.GetBytes(2));
+        Add(duplicateParameters, Int32.MinValue + 6, 2, BitConverter.GetBytes(2));
+        Add(duplicateParameters, 0, 3, BitConverter.GetBytes(0.5f));
+        Add(duplicateParameters, 0, 3, BitConverter.GetBytes(0.25f));
+        Add(duplicateParameters, Int32.MinValue + 2, 0, new byte[0]);
+        var parameterDoc = PresetDocument.Parse(duplicateParameters.ToArray(), names);
+        Assert(parameterDoc.CanEdit, "Duplicate parameter lookup fixture remains structurally editable");
+        Assert(parameterDoc.FindParameter("Amp", "Drive") == null,
+            "Named lookup refuses two records with the same parameter identity");
+
+        var duplicateBlocks = new List<byte>();
+        Add(duplicateBlocks, Int32.MinValue, 2, BitConverter.GetBytes(1));
+        Add(duplicateBlocks, Int32.MinValue + 3, 7, BitConverter.GetBytes(1));
+        Add(duplicateBlocks, Int32.MinValue + 5, 7, BitConverter.GetBytes(2));
+        Add(duplicateBlocks, Int32.MinValue + 6, 2, BitConverter.GetBytes(1));
+        Add(duplicateBlocks, 0, 3, BitConverter.GetBytes(0.5f));
+        Add(duplicateBlocks, Int32.MinValue + 3, 7, BitConverter.GetBytes(1));
+        Add(duplicateBlocks, Int32.MinValue + 5, 7, BitConverter.GetBytes(2));
+        Add(duplicateBlocks, Int32.MinValue + 6, 2, BitConverter.GetBytes(1));
+        Add(duplicateBlocks, 0, 3, BitConverter.GetBytes(0.25f));
+        Add(duplicateBlocks, Int32.MinValue + 2, 0, new byte[0]);
+        var blockDoc = PresetDocument.Parse(duplicateBlocks.ToArray(), names);
+        Assert(blockDoc.CanEdit && blockDoc.Blocks.Count == 2,
+            "Duplicate block lookup fixture remains structurally editable");
+        Assert(blockDoc.FindParameter("Amp", "Drive") == null,
+            "Named lookup refuses two blocks with the same block identity");
     }
 
     private static void TestMissingSymbolIndex(byte[] source)

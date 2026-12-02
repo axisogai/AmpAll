@@ -45,7 +45,7 @@ public static class PresetCodecSelfTest
         catch (ArgumentException) { nonAsciiNameRejected = true; }
         Assert(nonAsciiNameRejected, "Non-ASCII preset name is rejected instead of lossy replacement");
         bool embeddedNulNameRejected = false;
-        try { doc.WithName("Preset\\0Name"); }
+        try { doc.WithName("Preset" + '\0' + "Name"); }
         catch (ArgumentException) { embeddedNulNameRejected = true; }
         Assert(embeddedNulNameRejected, "Embedded NUL in preset name is rejected");
         Assert(doc.Name == "Lead the Way", "Rejected name edits leave original document unchanged");

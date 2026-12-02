@@ -62,8 +62,8 @@ public static class PresetCodecSelfTest
         Assert(shortName.Records[3].Offset < doc.Records[3].Offset, "Following record offsets shift after shorter text edit");
         Assert(Math.Abs(shortNameParsed.Records[7].SingleValue - 0.5f) < 0.00001f,
             "Following parameter survives shorter text edit");
-        Assert(Equal(shortNameParsed.TrailingBytes, new byte[] { 0xAA, 0xBB, 0xCC }),
-            "Trailing bytes survive shorter text edit");
+        Assert(shortNameParsed.IsComplete && shortNameParsed.TrailingBytes.Length == 0,
+            "Complete document remains complete after shorter text edit");
 
         var longName = editableDoc.WithName("A Much Longer Local Preset Name");
         byte[] longNameBytes = longName.ToByteArray();
@@ -75,8 +75,8 @@ public static class PresetCodecSelfTest
         Assert(longName.Records[3].Offset > doc.Records[3].Offset, "Following record offsets shift after longer text edit");
         Assert(Math.Abs(longNameParsed.Records[7].SingleValue - 0.5f) < 0.00001f,
             "Following parameter survives longer text edit");
-        Assert(Equal(longNameParsed.TrailingBytes, new byte[] { 0xAA, 0xBB, 0xCC }),
-            "Trailing bytes survive longer text edit");
+        Assert(longNameParsed.IsComplete && longNameParsed.TrailingBytes.Length == 0,
+            "Complete document remains complete after longer text edit");
 
         // Exercise repeated variable-length replacements on the already edited document,
         // then modify a later fixed-width parameter using the updated record layout.
@@ -94,8 +94,8 @@ public static class PresetCodecSelfTest
         var resizedParameterParsed = PresetDocument.Parse(resizedParameter.ToByteArray(), names);
         Assert(Math.Abs(resizedParameterParsed.Records[7].SingleValue - 0.875f) < 0.00001f,
             "Fixed-width parameter remains editable after repeated text resizing");
-        Assert(Equal(resizedParameterParsed.TrailingBytes, new byte[] { 0xAA, 0xBB, 0xCC }),
-            "Trailing bytes survive resize sequence followed by parameter edit");
+        Assert(resizedParameterParsed.IsComplete && resizedParameterParsed.TrailingBytes.Length == 0,
+            "Complete document remains complete after resize and parameter edit");
 
         bool nonAsciiNameRejected = false;
         try { editableDoc.WithName("Preset japonês 音"); }
@@ -124,8 +124,7 @@ public static class PresetCodecSelfTest
 
         var edited = editableDoc.ReplaceRecord(7, editableDoc.Records[7].WithSingle(0.75f));
         byte[] editedBytes = edited.ToByteArray();
-        Assert(editedBytes.Length == source.Length, "Same-size edit retains document length");
-        Assert(editedBytes[editedBytes.Length - 1] == 0xCC, "Tail survives edit");
+        Assert(editedBytes.Length == completeFixture.Length, "Same-size edit retains complete document length");
         var reparsed = PresetDocument.Parse(editedBytes, names);
         Assert(Math.Abs(reparsed.Records[7].SingleValue - 0.75f) < 0.00001f, "Edited float round-trip");
         Assert(reparsed.Records[9].KeyName == "KEY:0x80000004", "Unknown record survives edit");

@@ -181,6 +181,7 @@ namespace AmpAll.PresetFormat
     {
         private readonly List<PresetRecord> _records;
         private readonly byte[] _trailingBytes;
+        private readonly IList<string>? _symbolNames;
         private readonly IDictionary<int, string> _uniqueSymbolNames;
 
         public IList<PresetRecord> Records { get { return _records.AsReadOnly(); } }
@@ -201,8 +202,9 @@ namespace AmpAll.PresetFormat
             _originalBytes = (byte[])original.Clone();
             _records = records;
             _trailingBytes = (byte[])trailing.Clone();
-            _uniqueSymbolNames = BuildUniqueSymbolMap(symbolNames);
-            SymbolResolutionIssues = BuildSymbolResolutionIssues(records, symbolNames, _uniqueSymbolNames);
+            _symbolNames = symbolNames == null ? null : new List<string>(symbolNames).AsReadOnly();
+            _uniqueSymbolNames = BuildUniqueSymbolMap(_symbolNames);
+            SymbolResolutionIssues = BuildSymbolResolutionIssues(records, _symbolNames, _uniqueSymbolNames);
             IsComplete = complete;
             PresetNameRecordIndex = FindPresetNameRecordIndex(records);
             StructureIssues = ValidateStructure(records);

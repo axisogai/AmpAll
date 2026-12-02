@@ -859,7 +859,6 @@ if ($SelfTest) {
         $testPresetInfo = [pscustomobject]@{ RawPath=$testPreset; ReportPath=''; Length=5; Sha256=(Get-Sha256Hex $testPreset) }
         $testManifest = New-CaptureManifest $manifestTestFolder 'COM_TEST' ([uint32]0x02600000) ([uint32]0x02600000) 2 ([uint32]0x12345678) $testSymbolsRaw $testSymbolsText $testPresetInfo
         $manifestText = [IO.File]::ReadAllText($testManifest.Path,[Text.Encoding]::UTF8)
-        $manifestMap = @{}
         $manifestMap = ConvertFrom-StringData $manifestText
         if ($manifestMap.SchemaVersion -ne '1' -or $manifestMap.ActivePresetIndex -ne '-1' -or
             $manifestMap.PresetFile -ne 'preset.bin' -or $manifestMap.SymbolIndexFile -ne 'symbols.txt' -or
@@ -879,43 +878,6 @@ if ($SelfTest) {
         Remove-Item -LiteralPath $manifestTestFolder -Recurse -Force
     }
 
-    Write-Host 'Nenhuma porta COM foi aberta e nenhum byte foi enviado.'
-    return
-}
-
-if ([string]::IsNullOrWhiteSpace($LogPath)) {
-    $LogPath = Join-Path $PSScriptRoot ("AmpAll_EditorProbe_{0}.txt" -f (Get-Date -Format 'yyyyMMdd_HHmmss'))
-}
- $script:LogPath = $LogPath
-Write-Host "Relatório: $LogPath"
-Start-Transcript -Path $LogPath -Force | Out-Null
-try {
-    Run-Probe
-}
-finally {
-    Stop-Transcript | Out-Null
-}
-) { $manifestMap[$matches[1]] = $matches[2] }
-        }
-        if ($manifestMap.SchemaVersion -ne '1' -or $manifestMap.ActivePresetIndex -ne '-1' -or
-            $manifestMap.PresetFile -ne 'preset.bin' -or $manifestMap.SymbolIndexFile -ne 'symbols.txt' -or
-            $manifestMap.PresetSha256 -ne (Get-Sha256Hex $testPreset) -or
-            $manifestMap.SymbolIndexSha256 -ne (Get-Sha256Hex $testSymbolsText) -or
-            $manifestMap.SymbolTableRawSha256 -ne (Get-Sha256Hex $testSymbolsRaw) -or
-            $manifestMap.LibrarianFirmware -ne '0x02600000' -or
-            $manifestMap.EditorFirmware -ne '0x02600000') {
-            throw 'Capture manifest self-test failed: fields or SHA256 bindings do not match.'
-        }
-        $mismatchRejected = $false
-        try {
-            New-CaptureManifest $manifestTestFolder 'COM_TEST' ([uint32]0x02600000) ([uint32]0x02600001) 2 ([uint32]0x12345678) $testSymbolsRaw $testSymbolsText $testPresetInfo | Out-Null
-        } catch { $mismatchRejected = $true }
-        if (-not $mismatchRejected) { throw 'Capture manifest accepted mismatched service firmware versions.' }
-    } finally {
-        Remove-Item -LiteralPath $manifestTestFolder -Recurse -Force
-    }
-
-    Write-Host 'SELF-TEST OK: CRC16/CRC32, CONNECT, hello, RSMC, GET_PRESET_FILE(-1), resposta fragmentada e registro malformado e manifesto de proveniência.'
     Write-Host 'Nenhuma porta COM foi aberta e nenhum byte foi enviado.'
     return
 }

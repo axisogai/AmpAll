@@ -230,6 +230,14 @@ public static class PresetCodecSelfTest
         var source = bytes.ToArray();
         var doc = PresetDocument.Parse(source, null);
         Assert(doc.IsComplete && doc.Records.Count == 4, "Primitive type fixture parses completely");
+        bool booleanIntSetterRejected = false;
+        try { doc.Records[0].WithInt32(2); }
+        catch (InvalidOperationException) { booleanIntSetterRejected = true; }
+        Assert(booleanIntSetterRejected, "WithInt32 rejects Boolean records");
+        bool enumIntSetterRejected = false;
+        try { doc.Records[2].WithInt32(2); }
+        catch (InvalidOperationException) { enumIntSetterRejected = true; }
+        Assert(enumIntSetterRejected, "WithInt32 rejects Enum records");
 
         var boolFalse = doc.ReplaceRecord(0, doc.Records[0].WithBoolean(false));
         var boolFalseParsed = PresetDocument.Parse(boolFalse.ToByteArray(), null);

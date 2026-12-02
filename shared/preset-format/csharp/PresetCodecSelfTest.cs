@@ -154,6 +154,7 @@ public static class PresetCodecSelfTest
         TestMalformedSectionMarker(names);
         TestSectionEndResetsSection(names);
         TestMissingSymbolIndex(source);
+        TestAmbiguousSymbolResolution();
 
         var index = SymbolTableText.ParseIndex("0000;Gain\r\n0001;Delay\r\n0002;GuitarProc\r\n0003;TapeEcho\r\n");
         Assert(index.Count == 4 && index[3] == "TapeEcho", "Symbol index import");
@@ -411,6 +412,49 @@ public static class PresetCodecSelfTest
         var doc = PresetDocument.Parse(bytes.ToArray(), names);
         Assert(doc.IsComplete, "SECTION_END fixture parses completely");
         Assert(doc.Blocks.Count == 1, "SECTION_END resets the active section before later markers");
+    }
+
+    private static void TestAmbiguousSymbolResolution()
+    {
+        // Duplicate names are retained by ID but are not safe for named lookup.
+        var names = new List<string> { "Gain", "Drive", "Drive", "Amp", "" };
+        var bytes = new List<byte>();
+        Add(bytes, Int32.MinValue, 2, BitConverter.GetBytes(2));
+        Add(bytes, 0, 4, Encoding.ASCII.GetBytes("Known Name\\0"));
+        Add(bytes, Int32.MinValue + 2, 0, new byte[0]);
+        Add(bytes, Int32.MinValue, 2, BitConverter.GetBytes(1));
+        Add(bytes, Int32.MinValue + 3, 7, BitConverter.GetBytes(3));
+        Add(bytes, Int32.MinValue + 5, 7, BitConverter.GetBytes(1));
+        Add(bytes, 1, 3, BitConverter.GetBytes(0.5f));
+        Add(bytes, 2, 3, BitConverter.GetBytes(0.25f));
+        Add(bytes, 99, 3, BitConverter.GetBytes(0.75f));
+        Add(bytes, 4, 3, BitConverter.GetBytes(0.125f));
+        Add(bytes, Int32.MinValue + 2, 0, new byte[0]);
+
+        var source = bytes.ToArray();
+        var doc = PresetDocument.Parse(source, names);
+        Assert(doc.IsComplete && doc.CanEdit, "Ambiguous symbol metadata does not invalidate byte structure");
+        Assert(doc.Name == "Known Name", "A unique preset-name symbol remains resolvable");
+        Assert(doc.Blocks.Count == 1 && doc.Blocks[0].BlockName == "Amp",
+            "A unique block symbol resolves despite unrelated duplicate names");
+        Assert(doc.Blocks[0].FlowName == null, "Duplicate flow symbol remains unresolved");
+        Assert(doc.Records[6].SymbolName == null && doc.Records[7].SymbolName == null,
+            "All IDs sharing a duplicate symbol name remain unresolved");
+        Assert(doc.Records[8].SymbolName == null && doc.Records[9].SymbolName == null,
+            "Out-of-range and empty-name symbol IDs remain unresolved");
+        Assert(doc.Records[6].KeyName == "SYM#1" && doc.Records[8].KeyName == "SYM#99",
+            "Unresolved IDs retain explicit raw-key labels");
+        Assert(doc.FindParameter("Amp", "Drive") == null,
+            "Named parameter lookup never picks an arbitrary duplicate symbol");
+        Assert(doc.SymbolResolutionIssues.Count >= 4,
+            "Duplicate, empty, and unresolved symbol mappings expose diagnostics");
+        Assert(Equal(doc.ToByteArray(), source),
+            "Ambiguous symbol resolution preserves all original bytes");
+
+        bool emptyNameRejected = false;
+        try { SymbolTableText.ParseIndex("0000;Gain\\n0001;\\n"); }
+        catch (FormatException) { emptyNameRejected = true; }
+        Assert(emptyNameRejected, "Text symbol index rejects an empty symbol name");
     }
 
     private static void TestMissingSymbolIndex(byte[] source)

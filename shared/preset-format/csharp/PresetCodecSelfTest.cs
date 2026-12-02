@@ -420,7 +420,7 @@ public static class PresetCodecSelfTest
         var names = new List<string> { "Gain", "Drive", "Drive", "Amp", "" };
         var bytes = new List<byte>();
         Add(bytes, Int32.MinValue, 2, BitConverter.GetBytes(2));
-        Add(bytes, 0, 4, Encoding.ASCII.GetBytes("Known Name\\0"));
+        Add(bytes, 0, 4, Encoding.ASCII.GetBytes("Known Name\0"));
         Add(bytes, Int32.MinValue + 2, 0, new byte[0]);
         Add(bytes, Int32.MinValue, 2, BitConverter.GetBytes(1));
         Add(bytes, Int32.MinValue + 3, 7, BitConverter.GetBytes(3));
@@ -452,7 +452,7 @@ public static class PresetCodecSelfTest
             "Ambiguous symbol resolution preserves all original bytes");
 
         bool emptyNameRejected = false;
-        try { SymbolTableText.ParseIndex("0000;Gain\\n0001;\\n"); }
+        try { SymbolTableText.ParseIndex("0000;Gain\n0001;\n"); }
         catch (FormatException) { emptyNameRejected = true; }
         Assert(emptyNameRejected, "Text symbol index rejects an empty symbol name");
     }

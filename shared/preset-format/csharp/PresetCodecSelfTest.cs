@@ -76,8 +76,8 @@ public static class PresetCodecSelfTest
         Assert(longName.Records[3].Offset > doc.Records[3].Offset, "Following record offsets shift after longer text edit");
         Assert(Math.Abs(longNameParsed.Records[7].SingleValue - 0.5f) < 0.00001f,
             "Following parameter survives longer text edit");
-        Assert(longNameParsed.IsComplete && longNameParsed.TrailingBytes.Length == 0,
-            "Complete document remains complete after longer text edit");
+        Assert(longNameParsed.IsComplete && longNameParsed.CanEdit && longNameParsed.TrailingBytes.Length == 0,
+            "Complete structurally valid document remains editable after longer text edit");
 
         // Exercise repeated variable-length replacements on the already edited document,
         // then modify a later fixed-width parameter using the updated record layout.
@@ -478,6 +478,12 @@ public static class PresetCodecSelfTest
         Assert(mismatch.IsComplete && !mismatch.IsStructurallyValid && !mismatch.CanEdit,
             "A byte-complete DSP block with mismatched PARAM_COUNT is read-only");
         Assert(mismatch.StructureIssues.Count > 0, "PARAM_COUNT mismatch exposes a diagnostic");
+        Assert(Equal(mismatch.ToByteArray(), mismatch.OriginalBytes),
+            "Structurally inconsistent document remains byte-exact for read-only inspection");
+        bool mismatchRenameRejected = false;
+        try { mismatch.WithName("Must Not Rename"); }
+        catch (InvalidOperationException) { mismatchRenameRejected = true; }
+        Assert(mismatchRenameRejected, "PARAM_COUNT mismatch blocks WithName");
         bool mismatchEditRejected = false;
         try { mismatch.ReplaceRecord(4, mismatch.Records[4].WithSingle(0.25f)); }
         catch (InvalidOperationException) { mismatchEditRejected = true; }

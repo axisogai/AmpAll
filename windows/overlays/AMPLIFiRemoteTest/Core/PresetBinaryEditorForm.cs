@@ -109,9 +109,15 @@ namespace AMPLIFiRemoteTest
                 "Registros: {0} | Analisado: {1}/{2} bytes | Restantes: {3} [{4}] | Blocos: {5} | {6}",
                 _document.Records.Count, _document.ParsedLength, _document.OriginalBytes.Length, tail.Length, tailHex,
                 _document.Blocks.Count, _canEdit ? "EDIÇÃO LOCAL HABILITADA" :
-                    "SOMENTE LEITURA: arquivo incompleto ou estrutura inconsistente; edição e salvamento bloqueados.");
+                    !_document.IsComplete ? "SOMENTE LEITURA: arquivo incompleto; edição e salvamento bloqueados." :
+                    !_document.IsStructurallyValid ? "SOMENTE LEITURA: estrutura inconsistente; edição e salvamento bloqueados." :
+                    "SOMENTE LEITURA: proveniência da captura não verificada; edição e salvamento bloqueados.");
             if (_document.StructureIssues.Count > 0)
                 _diagnostics.Text += " | " + String.Join(" ", _document.StructureIssues);
+            if (_document.ProvenanceRequired && !_document.ProvenanceVerified)
+                _diagnostics.Text += " | PROVENIÊNCIA NÃO VERIFICADA: " + String.Join(" ", _document.ProvenanceIssues);
+            else if (_document.ProvenanceVerified)
+                _diagnostics.Text += " | Proveniência da captura verificada (manifesto + SHA-256 + CRC32 + firmware).";
             if (_document.PresetNameRecordIndex < 0)
                 _diagnostics.Text += " | Nome não identificado com segurança (SYM:Gain na seção PS); renomeação bloqueada.";
             if (_document.SymbolResolutionIssues.Count > 0)
@@ -124,7 +130,8 @@ namespace AMPLIFiRemoteTest
                 _toolTip.SetToolTip(_diagnostics, "Diagnósticos de resolução de símbolos:" + Environment.NewLine +
                     String.Join(Environment.NewLine, _document.SymbolResolutionIssues));
             if (!_canEdit)
-                MessageBox.Show(this, _status.Text + "\n\nO conteúdo reconhecido permanece visível, mas não será alterado.",
+                MessageBox.Show(this, _status.Text + "\n\n" + String.Join("\n", _document.ProvenanceIssues) +
+                    "\n\nO conteúdo reconhecido permanece visível, mas edição e salvamento estão bloqueados.",
                     "Diagnóstico de leitura — AmpAll", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
 
@@ -266,7 +273,7 @@ namespace AMPLIFiRemoteTest
         {
             if (!_canEdit)
             {
-                MessageBox.Show(this, "Salvamento bloqueado: o arquivo está incompleto ou possui inconsistências estruturais. Consulte o diagnóstico de leitura.",
+                MessageBox.Show(this, "Salvamento bloqueado. O arquivo precisa estar completo, estruturalmente válido e ter a proveniência da captura verificada. Consulte o diagnóstico de leitura.",
                     "Somente leitura", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }

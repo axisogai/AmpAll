@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Globalization;
 using System.Text;
 using AmpAll.PresetFormat;
 
@@ -8,6 +9,7 @@ public static class PresetCodecSelfTest
 {
     public static string Run()
     {
+        TestCaptureManifestProvenance();
         var names = new List<string> { "Gain", "Delay", "GuitarProc", "TapeEcho", "GateEnableState" };
         var bytes = new List<byte>();
         Add(bytes, Int32.MinValue, 2, BitConverter.GetBytes(2));
@@ -214,7 +216,7 @@ public static class PresetCodecSelfTest
                 "Local save/reopen sequence never changes the original source file");
 
             bool refusedOverwrite = false;
-            try { PresetFileStore.SaveNewFile(saved, copyPath); }
+            try { PresetFileStore.SaveNewFile(editableDoc, copyPath); }
             catch (IOException) { refusedOverwrite = true; }
             Assert(refusedOverwrite, "Local save must never overwrite");
         }
@@ -222,6 +224,102 @@ public static class PresetCodecSelfTest
         return "PASS: record parse, structural marker and PARAM_COUNT validation, malformed/truncated boundaries, unknown marker, tail preservation, exact round-trip, local primitive edits, optional/malformed symbol index.";
     }
 
+
+    private static void TestCaptureManifestProvenance()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "AmpAllProvenance_" + Guid.NewGuid().ToString("N"));
+        string validFolder = Path.Combine(root, "valid");
+        string missingFolder = Path.Combine(root, "missing");
+        Directory.CreateDirectory(validFolder);
+        Directory.CreateDirectory(missingFolder);
+        try
+        {
+            byte[] preset = CreateDspCountFixture(2, false, 2);
+            string indexText = "0000;Gain\\n0001;Drive\\n0002;Amp\\n0003;Effect";
+            byte[] rawSymbols = new byte[] { 0x10, 0x20, 0x30, 0x40, 0x50 };
+            string presetPath = Path.Combine(validFolder, "captured-preset.bin");
+            string indexPath = Path.Combine(validFolder, "captured-symbols.txt");
+            string rawPath = Path.Combine(validFolder, "captured-symbols.bin");
+            File.WriteAllBytes(presetPath, preset);
+            File.WriteAllText(indexPath, indexText, new UTF8Encoding(true));
+            File.WriteAllBytes(rawPath, rawSymbols);
+            string manifestPath = Path.Combine(validFolder, "AmpAll_CaptureManifest_test.txt");
+            string manifest = String.Join(Environment.NewLine, new[] {
+                "SchemaVersion=1",
+                "CaptureUtc=2026-12-02T00:00:00.0000000Z",
+                "ComPort=COM_TEST",
+                "ActivePresetIndex=-1",
+                "LibrarianFirmware=0x02600000",
+                "EditorFirmware=0x02600000",
+                "FirmwareVersionUInt32=39845888",
+                "SymbolCount=4",
+                "SymbolTableCrc32=0x" + ComputeCrc32(rawSymbols).ToString("X8", CultureInfo.InvariantCulture),
+                "PresetFile=" + Path.GetFileName(presetPath),
+                "PresetLength=" + preset.Length.ToString(CultureInfo.InvariantCulture),
+                "PresetSha256=" + ComputeSha256(preset),
+                "SymbolTableRawFile=" + Path.GetFileName(rawPath),
+                "SymbolTableRawLength=" + rawSymbols.Length.ToString(CultureInfo.InvariantCulture),
+                "SymbolTableRawSha256=" + ComputeSha256(rawSymbols),
+                "SymbolIndexFile=" + Path.GetFileName(indexPath),
+                "SymbolIndexLength=" + new FileInfo(indexPath).Length.ToString(CultureInfo.InvariantCulture),
+                "SymbolIndexSha256=" + ComputeSha256(File.ReadAllBytes(indexPath))
+            });
+            File.WriteAllText(manifestPath, manifest + Environment.NewLine, new UTF8Encoding(true));
+
+            var verified = PresetFileStore.Load(presetPath, indexPath);
+            Assert(verified.ProvenanceRequired && verified.ProvenanceVerified && verified.CanEdit,
+                "Matching capture manifest verifies preset and symbol index provenance");
+            var edited = verified.ReplaceRecord(7, verified.Records[7].WithSingle(0.75f));
+            string outputPath = Path.Combine(validFolder, "verified-edited.bin");
+            PresetFileStore.SaveNewFile(edited, outputPath);
+            Assert(File.Exists(outputPath), "Verified capture permits model edit and create-new save");
+
+            byte[] changedPreset = (byte[])preset.Clone();
+            changedPreset[changedPreset.Length - 1] ^= 0x01;
+            File.WriteAllBytes(presetPath, changedPreset);
+            var tampered = PresetFileStore.Load(presetPath, indexPath);
+            Assert(tampered.ProvenanceRequired && !tampered.ProvenanceVerified && !tampered.CanEdit,
+                "Preset SHA-256 mismatch forces read-only inspection");
+            bool tamperEditRejected = false;
+            try { tampered.ReplaceRecord(7, tampered.Records[7].WithSingle(0.5f)); }
+            catch (InvalidOperationException) { tamperEditRejected = true; }
+            Assert(tamperEditRejected, "Model-level edits are blocked after provenance hash mismatch");
+
+            string missingPreset = Path.Combine(missingFolder, "legacy.bin");
+            string missingIndex = Path.Combine(missingFolder, "legacy-symbols.txt");
+            File.WriteAllBytes(missingPreset, preset);
+            File.WriteAllText(missingIndex, indexText, new UTF8Encoding(true));
+            var legacy = PresetFileStore.Load(missingPreset, missingIndex);
+            Assert(legacy.IsComplete && !legacy.CanEdit && !legacy.ProvenanceVerified,
+                "Files without a same-capture manifest remain readable but read-only");
+            bool legacySaveRejected = false;
+            try { PresetFileStore.SaveNewFile(legacy, Path.Combine(missingFolder, "should-not-exist.bin")); }
+            catch (InvalidOperationException) { legacySaveRejected = true; }
+            Assert(legacySaveRejected, "SaveNewFile blocks files without verified capture provenance");
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    private static string ComputeSha256(byte[] data)
+    {
+        using (var sha = System.Security.Cryptography.SHA256.Create())
+            return BitConverter.ToString(sha.ComputeHash(data)).Replace("-", String.Empty);
+    }
+
+    private static uint ComputeCrc32(byte[] data)
+    {
+        uint crc = 0xFFFFFFFF;
+        foreach (byte value in data)
+        {
+            crc ^= value;
+            for (int bit = 0; bit < 8; bit++)
+                crc = (crc & 1) != 0 ? (crc >> 1) ^ 0xEDB88320u : crc >> 1;
+        }
+        return crc ^ 0xFFFFFFFF;
+    }
 
     private static void TestPrimitiveTypeEdits()
     {

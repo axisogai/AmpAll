@@ -40,6 +40,15 @@ public static class PresetCodecSelfTest
         var renamed = doc.WithName("Local Name");
         Assert(renamed.Name == "Local Name", "Local preset rename");
         Assert(renamed.Records[2].RawPayload[renamed.Records[2].RawPayload.Length - 1] == 0, "Edited name remains NUL terminated");
+        bool nonAsciiNameRejected = false;
+        try { doc.WithName("Preset japonês 音"); }
+        catch (ArgumentException) { nonAsciiNameRejected = true; }
+        Assert(nonAsciiNameRejected, "Non-ASCII preset name is rejected instead of lossy replacement");
+        bool embeddedNulNameRejected = false;
+        try { doc.WithName("Preset\\0Name"); }
+        catch (ArgumentException) { embeddedNulNameRejected = true; }
+        Assert(embeddedNulNameRejected, "Embedded NUL in preset name is rejected");
+        Assert(doc.Name == "Lead the Way", "Rejected name edits leave original document unchanged");
         Assert(doc.Blocks[0].Parameters.Count == 2, "Block parameter view");
         Assert(doc.FindParameter("GuitarProc", "Delay") != null, "Block parameter lookup");
         var gate = doc.FindParameter("GuitarProc", "GateEnableState")

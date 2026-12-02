@@ -189,6 +189,7 @@ namespace AmpAll.PresetFormat
         public byte[] OriginalBytes { get { return (byte[])_originalBytes.Clone(); } }
         public byte[] TrailingBytes { get { return (byte[])_trailingBytes.Clone(); } }
         public bool IsComplete { get; private set; }
+        public int PresetNameRecordIndex { get; private set; }
         public IList<string> StructureIssues { get; private set; }
         public bool IsStructurallyValid { get { return StructureIssues.Count == 0; } }
         public bool CanEdit { get { return IsComplete && IsStructurallyValid; } }
@@ -201,8 +202,38 @@ namespace AmpAll.PresetFormat
             _trailingBytes = (byte[])trailing.Clone();
             _symbolNames = symbolNames == null ? null : new List<string>(symbolNames).AsReadOnly();
             IsComplete = complete;
+            PresetNameRecordIndex = FindPresetNameRecordIndex(records);
             StructureIssues = ValidateStructure(records);
             ParsedLength = parsedLength;
+        }
+
+        // The confirmed sample identifies the display name as SYM:Gain in the
+        // preset-info (PS) section. Do not guess from the first arbitrary string.
+        private static int FindPresetNameRecordIndex(IList<PresetRecord> records)
+        {
+            int section = 0;
+            int candidate = -1;
+            for (int i = 0; i < records.Count; i++)
+            {
+                PresetRecord current = records[i];
+                if (current.Key == Int32.MinValue)
+                {
+                    section = current.IsInteger ? current.Int32Value : 0;
+                    continue;
+                }
+                if (current.Key == Int32.MinValue + 2)
+                {
+                    section = 0;
+                    continue;
+                }
+                if (section == 2 && current.Key >= 0 && current.HasText &&
+                    String.Equals(current.SymbolName, "Gain", StringComparison.Ordinal))
+                {
+                    if (candidate >= 0) return -1;
+                    candidate = i;
+                }
+            }
+            return candidate;
         }
 
         // Validate only structural contracts supported by the captured AMPLIFi
@@ -476,7 +507,7 @@ namespace AmpAll.PresetFormat
 
         public string Name
         {
-            get { var first = _records.FirstOrDefault(x => x.HasText); return first == null ? String.Empty : first.TextValue; }
+            get { return PresetNameRecordIndex < 0 ? String.Empty : _records[PresetNameRecordIndex].TextValue; }
         }
 
         public IEnumerable<PresetRecord> FindSymbol(string exactName)
@@ -486,8 +517,9 @@ namespace AmpAll.PresetFormat
 
         public PresetDocument WithName(string value)
         {
-            int index = _records.FindIndex(r => r.HasText);
-            if (index < 0) throw new InvalidOperationException("Preset-info section has no text name record.");
+            int index = PresetNameRecordIndex;
+            if (index < 0)
+                throw new InvalidOperationException("A unique SYM:Gain text record in the preset-info (PS) section was not identified; renaming is blocked.");
             return ReplaceRecord(index, _records[index].WithText(value));
         }
 

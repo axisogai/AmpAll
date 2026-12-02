@@ -429,7 +429,10 @@ namespace AmpAll.PresetFormat
                 offset = checked(offset + encoded.Length);
             }
 
-            return new PresetDocument(_originalBytes, copy, _trailingBytes, IsComplete, offset, _symbolNames);
+            var updated = new PresetDocument(_originalBytes, copy, _trailingBytes, IsComplete, offset, _symbolNames);
+            if (!updated.IsStructurallyValid)
+                throw new InvalidOperationException("The edit would produce a structurally inconsistent preset document.");
+            return updated;
         }
 
         /// <summary>Returns original bytes exactly when no edits occurred; after edits, re-encodes parsed records and appends untouched tail.</summary>

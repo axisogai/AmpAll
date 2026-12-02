@@ -65,6 +65,25 @@ public static class PresetCodecSelfTest
         Assert(Equal(longNameParsed.TrailingBytes, new byte[] { 0xAA, 0xBB, 0xCC }),
             "Trailing bytes survive longer text edit");
 
+        // Exercise repeated variable-length replacements on the already edited document,
+        // then modify a later fixed-width parameter using the updated record layout.
+        var resizedAgain = longName.WithName("X");
+        resizedAgain = resizedAgain.WithName("A Much Longer Local Preset Name");
+        resizedAgain = resizedAgain.WithName("Mid-size Name");
+        byte[] resizedAgainBytes = resizedAgain.ToByteArray();
+        var resizedAgainParsed = PresetDocument.Parse(resizedAgainBytes, names);
+        Assert(resizedAgainParsed.Name == "Mid-size Name", "Repeated variable-length rename sequence");
+        Assert(resizedAgain.Records[3].Offset == resizedAgain.Records[2].Offset + resizedAgain.Records[2].EncodedLength,
+            "Offsets remain contiguous after repeated variable-length edits");
+        Assert(Math.Abs(resizedAgainParsed.Records[7].SingleValue - 0.5f) < 0.00001f,
+            "Following parameter survives repeated variable-length edits");
+        var resizedParameter = resizedAgain.ReplaceRecord(7, resizedAgain.Records[7].WithSingle(0.875f));
+        var resizedParameterParsed = PresetDocument.Parse(resizedParameter.ToByteArray(), names);
+        Assert(Math.Abs(resizedParameterParsed.Records[7].SingleValue - 0.875f) < 0.00001f,
+            "Fixed-width parameter remains editable after repeated text resizing");
+        Assert(Equal(resizedParameterParsed.TrailingBytes, new byte[] { 0xAA, 0xBB, 0xCC }),
+            "Trailing bytes survive resize sequence followed by parameter edit");
+
         bool nonAsciiNameRejected = false;
         try { doc.WithName("Preset japonês 音"); }
         catch (ArgumentException) { nonAsciiNameRejected = true; }
@@ -120,6 +139,29 @@ public static class PresetCodecSelfTest
             PresetFileStore.SaveNewFile(loaded.WithName("Saved Copy"), copyPath);
             var saved = PresetFileStore.Load(copyPath, symbolsPath);
             Assert(saved.Name == "Saved Copy", "Local create-new save");
+
+            // Repeat the resize/edit path on a complete document, persist it to a
+            // distinct file, and reopen it through the same local file store used by
+            // the Windows editor. The original source must remain byte-for-byte intact.
+            byte[] completeSource = new byte[source.Length - 3];
+            Array.Copy(source, completeSource, completeSource.Length);
+            var completeDocument = PresetDocument.Parse(completeSource, names);
+            Assert(completeDocument.IsComplete, "Complete local-save fixture parses completely");
+            var completeResized = completeDocument.WithName("A Much Longer Local Preset Name");
+            completeResized = completeResized.WithName("X");
+            completeResized = completeResized.WithName("Mid-size Name");
+            var completeEdited = completeResized.ReplaceRecord(7,
+                completeResized.Records[7].WithSingle(0.625f));
+            string repeatedSavePath = Path.Combine(tempDir, "repeated-rename-edited.bin");
+            PresetFileStore.SaveNewFile(completeEdited, repeatedSavePath);
+            var reopenedEdited = PresetFileStore.Load(repeatedSavePath, symbolsPath);
+            Assert(reopenedEdited.IsComplete, "Reopened edited file remains completely parsed");
+            Assert(reopenedEdited.Name == "Mid-size Name", "Repeated rename survives disk save and reopen");
+            Assert(Math.Abs(reopenedEdited.Records[7].SingleValue - 0.625f) < 0.00001f,
+                "Fixed-width parameter edit survives disk save and reopen after repeated renames");
+            Assert(Equal(File.ReadAllBytes(presetPath), source),
+                "Local save/reopen sequence never changes the original source file");
+
             bool refusedOverwrite = false;
             try { PresetFileStore.SaveNewFile(saved, copyPath); }
             catch (IOException) { refusedOverwrite = true; }

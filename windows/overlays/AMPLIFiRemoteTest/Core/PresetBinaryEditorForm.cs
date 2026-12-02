@@ -31,6 +31,7 @@ namespace AMPLIFiRemoteTest
         };
         private readonly Label _status = new Label { AutoSize = false, Dock = DockStyle.Top, Height = 24, TextAlign = System.Drawing.ContentAlignment.MiddleLeft };
         private readonly Label _diagnostics = new Label { AutoSize = false, Dock = DockStyle.Fill, TextAlign = System.Drawing.ContentAlignment.MiddleLeft };
+        private readonly ToolTip _toolTip = new ToolTip();
         private PresetDocument _document = null!;
         private string _sourcePath = String.Empty;
         private bool _loading;
@@ -118,10 +119,9 @@ namespace AMPLIFiRemoteTest
                     " | Símbolos: {0} aviso(s); IDs sem nome único são exibidos como SYM #, BLOCK # ou FLOW #.",
                     _document.SymbolResolutionIssues.Count);
             _status.Text = "Preset: " + Path.GetFileName(presetPath) + " | Índice: " + Path.GetFileName(symbolIndexPath);
-            var pathTip = new ToolTip();
-            pathTip.SetToolTip(_status, "Arquivo: " + Path.GetFullPath(presetPath) + Environment.NewLine + "Índice: " + Path.GetFullPath(symbolIndexPath));
+            _toolTip.SetToolTip(_status, "Arquivo: " + Path.GetFullPath(presetPath) + Environment.NewLine + "Índice: " + Path.GetFullPath(symbolIndexPath));
             if (_document.SymbolResolutionIssues.Count > 0)
-                pathTip.SetToolTip(_diagnostics, "Diagnósticos de resolução de símbolos:" + Environment.NewLine +
+                _toolTip.SetToolTip(_diagnostics, "Diagnósticos de resolução de símbolos:" + Environment.NewLine +
                     String.Join(Environment.NewLine, _document.SymbolResolutionIssues));
             if (!_canEdit)
                 MessageBox.Show(this, _status.Text + "\n\nO conteúdo reconhecido permanece visível, mas não será alterado.",

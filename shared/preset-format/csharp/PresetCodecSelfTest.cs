@@ -235,7 +235,7 @@ public static class PresetCodecSelfTest
         try
         {
             byte[] preset = CreateDspCountFixture(2, false, 2);
-            string indexText = "0000;Gain\\n0001;Drive\\n0002;Amp\\n0003;Effect";
+            string indexText = "0000;Gain\n0001;Drive\n0002;Amp\n0003;Effect";
             byte[] rawSymbols = new byte[] { 0x10, 0x20, 0x30, 0x40, 0x50 };
             string presetPath = Path.Combine(validFolder, "captured-preset.bin");
             string indexPath = Path.Combine(validFolder, "captured-symbols.txt");
@@ -268,7 +268,7 @@ public static class PresetCodecSelfTest
 
             var verified = PresetFileStore.Load(presetPath, indexPath);
             Assert(verified.ProvenanceRequired && verified.ProvenanceVerified && verified.CanEdit,
-                "Matching capture manifest verifies preset and symbol index provenance");
+                "Matching capture manifest verifies preset and symbol index provenance: " + String.Join(" ", verified.ProvenanceIssues));
             var edited = verified.ReplaceRecord(7, verified.Records[7].WithSingle(0.75f));
             string outputPath = Path.Combine(validFolder, "verified-edited.bin");
             PresetFileStore.SaveNewFile(edited, outputPath);

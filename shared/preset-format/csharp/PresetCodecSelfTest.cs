@@ -473,6 +473,12 @@ public static class PresetCodecSelfTest
             "DSP PARAM_COUNT matching two following parameters is valid");
         Assert(valid.Blocks.Count == 1 && valid.Blocks[0].Parameters.Count == 2,
             "Validated DSP count matches the block view parameter count");
+        bool invalidCountEditRejected = false;
+        try { valid.ReplaceRecord(3, valid.Records[3].WithInt32(1)); }
+        catch (InvalidOperationException) { invalidCountEditRejected = true; }
+        Assert(invalidCountEditRejected, "An edit that breaks PARAM_COUNT is rejected");
+        var validParameterEdit = valid.ReplaceRecord(4, valid.Records[4].WithSingle(0.75f));
+        Assert(validParameterEdit.CanEdit, "A parameter edit that preserves PARAM_COUNT remains editable");
 
         var mismatch = PresetDocument.Parse(CreateDspCountFixture(1, false, 2), names);
         Assert(mismatch.IsComplete && !mismatch.IsStructurallyValid && !mismatch.CanEdit,

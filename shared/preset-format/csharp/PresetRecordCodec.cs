@@ -588,9 +588,13 @@ namespace AmpAll.PresetFormat
 
         public PresetRecord? FindParameter(string blockName, string parameterName)
         {
-            var block = Blocks.FirstOrDefault(b => String.Equals(b.BlockName, blockName, StringComparison.Ordinal));
-            return block == null ? null : block.Parameters.FirstOrDefault(p =>
-                String.Equals(p.SymbolName, parameterName, StringComparison.Ordinal));
+            var matchingBlocks = Blocks.Where(b =>
+                String.Equals(b.BlockName, blockName, StringComparison.Ordinal)).Take(2).ToList();
+            if (matchingBlocks.Count != 1) return null;
+
+            var matchingParameters = matchingBlocks[0].Parameters.Where(p =>
+                String.Equals(p.SymbolName, parameterName, StringComparison.Ordinal)).Take(2).ToList();
+            return matchingParameters.Count == 1 ? matchingParameters[0] : null;
         }
     }
 

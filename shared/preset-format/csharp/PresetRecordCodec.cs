@@ -84,7 +84,7 @@ namespace AmpAll.PresetFormat
 
         public PresetRecord WithInt32(int value)
         {
-            Ensure(HasInt32, "Only fixed-width Int32 records can be edited this way.");
+            Ensure(IsInteger, "Only type-2 Integer records can be edited with WithInt32.");
             return new PresetRecord(Key, Type, BitConverter.GetBytes(value), Offset, EncodedLength) { SymbolName = this.SymbolName };
         }
 

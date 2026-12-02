@@ -17,6 +17,7 @@ This is the first shared-runtime implementation of the AMPLIFi active-preset rec
 - Supports local preset renaming without changing the source file.
 - Re-encodes edited records while preserving unknown records and the unparsed tail. An unchanged parse returns the original byte array exactly.
 - Imports the exported `NNNN;SymbolName` symbol index without normalizing spelling.
+- Resolves a symbol ID only when its name is non-empty and unique in the supplied index; duplicate names, empty entries, and out-of-range IDs remain unresolved and are exposed through `SymbolResolutionIssues` rather than guessed.
 
 ## Minimal use
 
@@ -54,7 +55,7 @@ The snippet is illustrative: callers must determine the record index explicitly 
 
 ## Self-test and build validation
 
-`PresetCodecSelfTest.Run()` covers symbol mapping, marker identification, malformed and truncated records, malformed section markers, DSP parameter-count consistency, unknown-key preservation, tail retention, exact unchanged round-trip, local Boolean/float/text edits, create-new save behavior, and optional, duplicate, malformed, empty, or non-contiguous symbol indexes.
+`PresetCodecSelfTest.Run()` covers symbol mapping, marker identification, malformed and truncated records, malformed section markers, DSP parameter-count consistency, unknown-key preservation, tail retention, exact unchanged round-trip, local Boolean/float/text edits, create-new save behavior, and optional, duplicate, malformed, empty, or non-contiguous symbol indexes, and ambiguous, empty, or out-of-range symbol-name resolution.
 
 The Windows workflow compiles and executes the self-test with the .NET SDK in a temporary nullable-enabled test project. It then injects `PresetRecordCodec.cs` and `PresetFileStore.cs` into the Windows application's .NET Framework 4.8 project and builds the application. The self-test and build are offline: they do not open a COM port, connect to Bluetooth, or send commands to an amplifier.
 

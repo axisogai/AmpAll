@@ -266,19 +266,16 @@ public static class PresetCodecSelfTest
         Assert(enumParsed.Records[2].IsEnum && enumParsed.Records[2].Int32Value == enumValue,
             "Enum edit preserves the complete signed 32-bit payload");
 
-        var shortText = doc.ReplaceRecord(3, doc.Records[3].WithText("X"));
-        var shortParsed = PresetDocument.Parse(shortText.ToByteArray(), null);
-        Assert(shortParsed.Records[3].TextValue == "X" &&
-            shortParsed.Records[3].RawPayload[shortParsed.Records[3].RawPayload.Length - 1] == 0,
-            "Short text edit remains NUL terminated");
-        var longText = shortText.ReplaceRecord(3, shortText.Records[3].WithText("A longer local label"));
-        var longParsed = PresetDocument.Parse(longText.ToByteArray(), null);
-        Assert(longParsed.Records[3].TextValue == "A longer local label",
-            "Long text edit survives variable-length serialization and parse");
-        Assert(longParsed.Records[3].Offset == longParsed.Records[2].Offset + longParsed.Records[2].EncodedLength,
-            "Record offsets remain contiguous after primitive text resizing");
+        var textReplacement = doc.Records[3].WithText("X");
+        Assert(textReplacement.TextValue == "X" &&
+            textReplacement.RawPayload[textReplacement.RawPayload.Length - 1] == 0,
+            "Text record factory creates a NUL-terminated replacement");
+        bool genericTextEditRejected = false;
+        try { doc.ReplaceRecord(3, textReplacement); }
+        catch (InvalidOperationException) { genericTextEditRejected = true; }
+        Assert(genericTextEditRejected, "Unclassified type-4 records cannot be changed through the document model");
         Assert(Equal(doc.ToByteArray(), source),
-            "Primitive edits do not mutate the original document");
+            "Rejected generic text edit leaves the original document byte-exact");
     }
 
 

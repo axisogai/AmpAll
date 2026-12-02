@@ -1,0 +1,43 @@
+# Build output / IDE
+build/
+.gradle/
+.kotlin/
+.idea/
+*.iml
+.cxx/
+.externalNativeBuild/
+local.properties
+.DS_Store
+
+# Secrets
+.env
+*.keystore
+*.jks
+google-services.json
+
+# Belt and braces: never let proprietary or captured material in by accident
+*.apk
+*.aab
+*.so
+*.dex
+*.pdf
+*.log
+*.pkl
+*.pcap
+*.pcapng
+*.bin
+captures/
+decompiled/
+disasm/
+btsnoop*
+
+# .NET / Windows desktop
+[Bb]in/
+[Oo]bj/
+.vs/
+*.user
+*.suo
+packages/
+!windows/Catalog/
+!windows/Catalog/SymbolTables/
+!windows/Catalog/SymbolTables/*.bin

@@ -1,0 +1,310 @@
+name: Build Windows
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master, 'integration/**']
+    paths:
+      - 'windows/source/AMPLIFiRemoteTest-v1.5.7-net48-source.zip'
+      - 'windows/overlays/**'
+      - 'tools/windows/**'
+      - 'tools/*.py'
+      - 'shared/preset-format/**'
+      - '.github/workflows/build-windows.yml'
+
+concurrency:
+  group: windows-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Locate source archive
+        shell: pwsh
+        run: |
+          $archive = "windows/source/AMPLIFiRemoteTest-v1.5.7-net48-source.zip"
+          if (-not (Test-Path $archive)) {
+            throw "Missing $archive. Upload the v1.5.7 source archive to this path."
+          }
+
+      - name: Extract source
+        shell: pwsh
+        run: |
+          $destination = Join-Path $env:RUNNER_TEMP "AmpAll-Windows"
+          Expand-Archive -LiteralPath "windows/source/AMPLIFiRemoteTest-v1.5.7-net48-source.zip" -DestinationPath $destination -Force
+          "PROJECT_PATH=$destination/AMPLIFiRemoteTest/AMPLIFiRemoteTest.csproj" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: Prepare Windows source inspection artifact
+        shell: pwsh
+        run: |
+          $sourceRoot = Join-Path $env:RUNNER_TEMP "AmpAll-Windows/AMPLIFiRemoteTest"
+          $inspectionRoot = Join-Path $env:RUNNER_TEMP "AmpAll-Windows-SourceInspection"
+          New-Item -ItemType Directory -Force -Path $inspectionRoot | Out-Null
+          Get-ChildItem -LiteralPath $sourceRoot -Recurse -File |
+            Where-Object { $_.Extension -in @(".cs", ".csproj", ".resx", ".config", ".settings") -or $_.Name -eq "BUILD_STATUS.txt" } |
+            ForEach-Object {
+              $relative = $_.FullName.Substring($sourceRoot.Length).TrimStart("\\")
+              $target = Join-Path $inspectionRoot $relative
+              New-Item -ItemType Directory -Force -Path (Split-Path $target -Parent) | Out-Null
+              Copy-Item -LiteralPath $_.FullName -Destination $target -Force
+            }
+          Get-ChildItem -LiteralPath $inspectionRoot -Recurse -File |
+            Select-Object FullName, Length |
+            Format-Table -AutoSize |
+            Out-String |
+            Set-Content -LiteralPath (Join-Path $inspectionRoot "SOURCE_INVENTORY.txt")
+
+      - name: Integrate shared preset codec into Windows project
+        shell: pwsh
+        run: |
+          $sourceRoot = Join-Path $env:RUNNER_TEMP "AmpAll-Windows/AMPLIFiRemoteTest"
+          $coreRoot = Join-Path $sourceRoot "Core"
+          New-Item -ItemType Directory -Force -Path $coreRoot | Out-Null
+          Copy-Item -LiteralPath "shared/preset-format/csharp/PresetRecordCodec.cs" -Destination (Join-Path $coreRoot "PresetRecordCodec.cs") -Force
+          Copy-Item -LiteralPath "shared/preset-format/csharp/PresetFileStore.cs" -Destination (Join-Path $coreRoot "PresetFileStore.cs") -Force
+          $project = Join-Path $sourceRoot "AMPLIFiRemoteTest.csproj"
+          [xml]$xml = Get-Content -LiteralPath $project
+          $systemWebExtensions = $xml.SelectSingleNode("//Reference[@Include='System.Web.Extensions']")
+          if (-not $systemWebExtensions) {
+            $references = $xml.SelectSingleNode("//ItemGroup[Reference]")
+            if (-not $references) { $references = $xml.CreateElement("ItemGroup", $xml.DocumentElement.NamespaceURI); [void]$xml.DocumentElement.AppendChild($references) }
+            $reference = $xml.CreateElement("Reference", $xml.DocumentElement.NamespaceURI)
+            $reference.SetAttribute("Include", "System.Web.Extensions")
+            [void]$references.AppendChild($reference)
+          }
+          $ns = New-Object System.Xml.XmlNamespaceManager($xml.NameTable)
+          $ns.AddNamespace("msb", $xml.DocumentElement.NamespaceURI)
+          $compileItems = $xml.SelectNodes("//msb:Compile", $ns)
+          $coreWildcardIncluded = $false
+          foreach ($item in $compileItems) {
+            $include = $item.GetAttribute('Include').Trim().Replace('/', '\')
+            if ([String]::Equals($include, 'Core\*.cs', [StringComparison]::OrdinalIgnoreCase)) {
+              $coreWildcardIncluded = $true
+              break
+            }
+          }
+          $group = $null
+          if (-not $coreWildcardIncluded) {
+            foreach ($relative in @('Core\PresetRecordCodec.cs', 'Core\PresetFileStore.cs')) {
+              $existing = $xml.SelectSingleNode("//msb:Compile[@Include='$relative']", $ns)
+              if (-not $existing) {
+                if ($null -eq $group) { $group = $xml.CreateElement("ItemGroup", $xml.DocumentElement.NamespaceURI) }
+                $compile = $xml.CreateElement("Compile", $xml.DocumentElement.NamespaceURI)
+                $compile.SetAttribute("Include", $relative)
+                [void]$group.AppendChild($compile)
+              }
+            }
+          }
+          if ($null -ne $group) { [void]$xml.DocumentElement.AppendChild($group) }
+          if ($null -ne $group -or -not $systemWebExtensions) { $xml.Save($project) }
+          if ($coreWildcardIncluded) {
+            Write-Host "Core wildcard already includes shared codec files; no duplicate Compile items added."
+          }
+          Write-Host "Shared preset codec integration checked."
+
+      - name: Apply AmpAll source overlays
+        shell: pwsh
+        run: |
+          $sourceRoot = Join-Path $env:RUNNER_TEMP "AmpAll-Windows/AMPLIFiRemoteTest"
+          $overlayRoot = "windows/overlays/AMPLIFiRemoteTest"
+          if (Test-Path $overlayRoot) {
+            Get-ChildItem -Path $overlayRoot -File -Recurse | ForEach-Object {
+              $relative = [System.IO.Path]::GetRelativePath((Resolve-Path $overlayRoot), $_.FullName)
+              $target = Join-Path $sourceRoot $relative
+              $targetDir = Split-Path $target -Parent
+              New-Item -ItemType Directory -Force -Path $targetDir | Out-Null
+              Copy-Item -LiteralPath $_.FullName -Destination $target -Force
+              Write-Host "Applied overlay: $relative"
+            }
+          }
+          $patched = Join-Path $sourceRoot "Core/SppSessionStateMachine.cs"
+          if (-not (Select-String -Path $patched -Pattern "Before synchronization, track the peer" -Quiet)) {
+            throw "The synchronized RSMC state-machine overlay was not applied."
+          }
+
+          $mainForm = Join-Path $sourceRoot "MainForm.cs"
+          $main = Get-Content -LiteralPath $mainForm -Raw
+          $replacements = @(
+            @{
+              Old = '    private readonly Button _openPreset = new() { Text = "Abrir preset .l6p", AutoSize = true };'
+              New = '    private readonly Button _openPreset = new() { Text = "Abrir preset .l6p", AutoSize = true };' + "`r`n" + '    private readonly Button _openBinaryPreset = new() { Text = "Editor preset binário", AutoSize = true };'
+            },
+            @{
+              Old = '        top.Controls.Add(_openPreset);'
+              New = '        top.Controls.Add(_openPreset);' + "`r`n" + '        top.Controls.Add(_openBinaryPreset);'
+            },
+            @{
+              Old = '        _openPreset.Click += (_, _) => OpenPreset();'
+              New = '        _openPreset.Click += (_, _) => OpenPreset();' + "`r`n" + '        _openBinaryPreset.Click += (_, _) => { AppendLog("[UI] Botão Editor preset binário acionado."); OpenBinaryPreset(); };'
+            },
+            @{
+              Old = '    private static string GetModel(L6PresetDocument preset, string section)'
+              New = [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String('ICAgIHByaXZhdGUgdm9pZCBPcGVuQmluYXJ5UHJlc2V0KCkKICAgIHsKICAgICAgICB1c2luZyB2YXIgcHJlc2V0RGlhbG9nID0gbmV3IE9wZW5GaWxlRGlhbG9nCiAgICAgICAgewogICAgICAgICAgICBGaWx0ZXIgPSAiQ2FwdHVyYSBiaW7DoXJpYSAoKi5iaW4pfCouYmlufFRvZG9zIG9zIGFycXVpdm9zICgqLiopfCouKiIsCiAgICAgICAgICAgIFRpdGxlID0gIkFicmlyIGNhcHR1cmEgZGUgcHJlc2V0IGF0aXZvIgogICAgICAgIH07CiAgICAgICAgaWYgKHByZXNldERpYWxvZy5TaG93RGlhbG9nKHRoaXMpICE9IERpYWxvZ1Jlc3VsdC5PSykgcmV0dXJuOwoKICAgICAgICB1c2luZyB2YXIgc3ltYm9sc0RpYWxvZyA9IG5ldyBPcGVuRmlsZURpYWxvZwogICAgICAgIHsKICAgICAgICAgICAgRmlsdGVyID0gIsONbmRpY2UgZGUgc8OtbWJvbG9zICgqLnR4dCl8Ki50eHR8VG9kb3Mgb3MgYXJxdWl2b3MgKCouKil8Ki4qIiwKICAgICAgICAgICAgVGl0bGUgPSAiU2VsZWNpb25hciDDrW5kaWNlIGRlIHPDrW1ib2xvcyBnZXJhZG8gcGVsbyBwcm9iZSIKICAgICAgICB9OwogICAgICAgIGlmIChzeW1ib2xzRGlhbG9nLlNob3dEaWFsb2codGhpcykgIT0gRGlhbG9nUmVzdWx0Lk9LKSByZXR1cm47CgogICAgICAgIHRyeQogICAgICAgIHsKICAgICAgICAgICAgdXNpbmcgdmFyIGVkaXRvciA9IG5ldyBQcmVzZXRCaW5hcnlFZGl0b3JGb3JtKHByZXNldERpYWxvZy5GaWxlTmFtZSwgc3ltYm9sc0RpYWxvZy5GaWxlTmFtZSk7CiAgICAgICAgICAgIGVkaXRvci5TaG93RGlhbG9nKHRoaXMpOwogICAgICAgICAgICBBcHBlbmRMb2coIltQUkVTRVQgQklOXSBFZGl0b3IgbG9jYWwgZW5jZXJyYWRvLiBOZW5odW0gY29tYW5kbyBmb2kgZW52aWFkbyBhbyBhbXBsaWZpY2Fkb3IuIik7CiAgICAgICAgfQogICAgICAgIGNhdGNoIChFeGNlcHRpb24gZXgpCiAgICAgICAgewogICAgICAgICAgICBBcHBlbmRMb2coIltQUkVTRVQgQklOIEVSUk9SXSAiICsgZXguTWVzc2FnZSk7CiAgICAgICAgICAgIE1lc3NhZ2VCb3guU2hvdygiTsOjbyBmb2kgcG9zc8OtdmVsIGFicmlyIGEgY2FwdHVyYSBiaW7DoXJpYTpcXG4iICsgZXguTWVzc2FnZSwKICAgICAgICAgICAgICAgICJFZGl0b3IgZGUgcHJlc2V0IGJpbsOhcmlvIiwgTWVzc2FnZUJveEJ1dHRvbnMuT0ssIE1lc3NhZ2VCb3hJY29uLkVycm9yKTsKICAgICAgICB9CiAgICB9CgogICAgcHJpdmF0ZSBzdGF0aWMgc3RyaW5nIEdldE1vZGVsKEw2UHJlc2V0RG9jdW1lbnQgcHJlc2V0LCBzdHJpbmcgc2VjdGlvbik='))
+            }
+          )
+          foreach ($item in $replacements) {
+            if (-not $main.Contains($item.Old)) { throw "MainForm integration anchor missing: $($item.Old)" }
+            $main = $main.Replace($item.Old, $item.New)
+          }
+          Set-Content -LiteralPath $mainForm -Value $main -Encoding UTF8
+          Write-Host "Integrated local binary preset editor launch button into MainForm."
+
+          # Validate the final, post-overlay MainForm wiring before compilation.
+          $main = Get-Content -LiteralPath $mainForm -Raw
+          $checks = @(
+            @{ Name = "binary button declaration"; Pattern = 'Text = "Editor preset binário"' },
+            @{ Name = "binary button added to layout"; Pattern = 'top\.Controls\.Add\(_openBinaryPreset\);' },
+            @{ Name = "binary button invokes binary editor"; Pattern = '_openBinaryPreset\.Click\s*\+=\s*\(_,\s*_\)\s*=>\s*\{\s*AppendLog\("\[UI\] Botão Editor preset binário acionado\."\);\s*OpenBinaryPreset\(\);\s*\};' },
+            @{ Name = "catalog button remains bound to catalog"; Pattern = '_catalog\.Click\s*\+=\s*\(_,\s*_\)\s*=>\s*OpenCatalog\(\);' },
+            @{ Name = "binary file picker"; Pattern = 'Captura binária \(\*\.bin\)\|\*\.bin' },
+            @{ Name = "symbol index picker"; Pattern = 'Índice de símbolos \(\*\.txt\)\|\*\.txt' },
+            @{ Name = "binary editor form invocation"; Pattern = 'new PresetBinaryEditorForm\(presetDialog\.FileName, symbolsDialog\.FileName\)' }
+          )
+          foreach ($check in $checks) {
+            if (-not [regex]::IsMatch($main, $check.Pattern, [System.Text.RegularExpressions.RegexOptions]::Singleline)) {
+              throw "Binary editor integration self-test failed: $($check.Name)"
+            }
+            Write-Host "PASS: $($check.Name)"
+          }
+          $inspectionRoot = Join-Path $env:RUNNER_TEMP "AmpAll-Windows-SourceInspection"
+          $finalMain = Join-Path $inspectionRoot "FINAL-AFTER-OVERLAYS/MainForm.cs"
+          New-Item -ItemType Directory -Force -Path (Split-Path $finalMain -Parent) | Out-Null
+          Copy-Item -LiteralPath $mainForm -Destination $finalMain -Force
+          $finalEditor = Join-Path $inspectionRoot "FINAL-AFTER-OVERLAYS/Core/PresetBinaryEditorForm.cs"
+          New-Item -ItemType Directory -Force -Path (Split-Path $finalEditor -Parent) | Out-Null
+          Copy-Item -LiteralPath (Join-Path $sourceRoot "Core/PresetBinaryEditorForm.cs") -Destination $finalEditor -Force
+          "PASS: post-overlay MainForm and editor source captured for audit." | Set-Content -LiteralPath (Join-Path $inspectionRoot "FINAL-AFTER-OVERLAYS/INTEGRATION-SELFTEST.txt") -Encoding UTF8
+          Write-Host "PASS: Final post-overlay source snapshot captured."
+
+
+      - name: Self-test read-only Editor probe
+        shell: powershell
+        run: |
+          & ".\\tools\\windows\\Probe-AmplifiEditorReadOnly.ps1" -SelfTest
+
+      - name: Self-test effect registry JSON collection compatibility
+        shell: powershell
+        run: |
+          Add-Type -AssemblyName System.Web.Extensions
+          $source = Join-Path $env:RUNNER_TEMP "AmpAll-Windows/AMPLIFiRemoteTest/Core/PresetBinaryEditorForm.cs"
+          $code = Get-Content -LiteralPath $source -Raw
+          foreach ($pattern in @(
+            'rawProfiles is IList',
+            '(IList)rawProfiles',
+            'rawParameters is IList',
+            '(IList)rawParameters',
+            'value is IList',
+            '((IList)value)'
+          )) {
+            if (-not $code.Contains($pattern)) { throw "Effect registry IList regression: missing $pattern" }
+          }
+          $fixture = '{"ProfileCount":1,"ParameterCount":1,"Profiles":[{"Block":"FX1","Effect":"Screamer","ParameterCount":1,"ObservedIn":["Lead the Way"],"Parameters":[{"Key":1,"SymbolName":"Drive","Type":3}]}]}'
+          $serializer = New-Object System.Web.Script.Serialization.JavaScriptSerializer
+          $registry = $serializer.DeserializeObject($fixture)
+          $profiles = $registry["Profiles"]
+          if ($profiles -isnot [System.Collections.IList] -or $profiles.Count -ne 1) {
+            throw "Profiles did not deserialize as a one-item IList."
+          }
+          $profile = $profiles[0]
+          $parameters = $profile["Parameters"]
+          $observed = $profile["ObservedIn"]
+          if ($parameters -isnot [System.Collections.IList] -or $parameters.Count -ne 1) {
+            throw "Parameters did not deserialize as a one-item IList."
+          }
+          if ($observed -isnot [System.Collections.IList] -or $observed.Count -ne 1) {
+            throw "ObservedIn did not deserialize as a one-item IList."
+          }
+          Write-Host "PASS: Profiles, Parameters and ObservedIn deserialize as IList and the viewer source accepts IList."
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.x"
+
+      - name: Self-test offline RSMC and BSP codecs
+        shell: pwsh
+        run: |
+          python tools/test_rsmc.py
+          python tools/test_bsp.py
+
+      - name: Self-test loss-preserving preset codec
+        shell: pwsh
+        run: |
+          $testRoot = Join-Path $env:RUNNER_TEMP "AmpAll-PresetCodecSelfTest"
+          New-Item -ItemType Directory -Force -Path $testRoot | Out-Null
+          Copy-Item "shared/preset-format/csharp/PresetRecordCodec.cs" $testRoot
+          Copy-Item "shared/preset-format/csharp/PresetFileStore.cs" $testRoot
+          Copy-Item "shared/preset-format/csharp/PresetCodecSelfTest.cs" $testRoot
+          @'
+          <Project Sdk="Microsoft.NET.Sdk">
+            <PropertyGroup>
+              <OutputType>Exe</OutputType>
+              <TargetFramework>net8.0</TargetFramework>
+              <Nullable>enable</Nullable>
+              <ImplicitUsings>disable</ImplicitUsings>
+              <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+            </PropertyGroup>
+            <ItemGroup>
+              <Compile Include="Program.cs" />
+              <Compile Include="PresetRecordCodec.cs" />
+              <Compile Include="PresetFileStore.cs" />
+              <Compile Include="PresetCodecSelfTest.cs" />
+            </ItemGroup>
+          </Project>
+          '@ | Set-Content -LiteralPath (Join-Path $testRoot "PresetCodecSelfTest.csproj") -Encoding UTF8
+          @'
+          using System;
+          internal static class Program
+          {
+              private static int Main()
+              {
+                  Console.WriteLine(PresetCodecSelfTest.Run());
+                  return 0;
+              }
+          }
+          '@ | Set-Content -LiteralPath (Join-Path $testRoot "Program.cs") -Encoding UTF8
+          dotnet run --project (Join-Path $testRoot "PresetCodecSelfTest.csproj") --configuration Release
+
+      - uses: microsoft/setup-msbuild@v3
+
+      - name: Restore and build .NET Framework 4.8
+        shell: pwsh
+        run: |
+          msbuild "$env:PROJECT_PATH" /restore /m /p:Configuration=Release /p:Platform=AnyCPU /verbosity:minimal
+
+      - name: Include diagnostic scripts in artifact
+        shell: pwsh
+        run: |
+          $releaseRoot = Join-Path $env:RUNNER_TEMP "AmpAll-Windows/AMPLIFiRemoteTest/bin/Release"
+          $toolsRoot = Join-Path $releaseRoot "AmpAll-Tools"
+          New-Item -ItemType Directory -Force -Path $toolsRoot | Out-Null
+          $scripts = Get-ChildItem -LiteralPath "tools/windows" -Filter "*.ps1" -File
+          if (-not $scripts -or $scripts.Count -lt 4) {
+            throw "Expected Windows diagnostic scripts were not found."
+          }
+          foreach ($script in $scripts) {
+            Copy-Item -LiteralPath $script.FullName -Destination (Join-Path $toolsRoot $script.Name) -Force
+            Write-Host "Included diagnostic script: $($script.Name)"
+          }
+          foreach ($required in @(
+            "Probe-AmplifiEditorReadOnly.ps1",
+            "Inspect-AmplifiUsb.ps1",
+            "Query-AmplifiUsbVersion.ps1",
+            "Inspect-AmplifiMidi.ps1"
+          )) {
+            if (-not (Test-Path (Join-Path $toolsRoot $required))) {
+              throw "Required diagnostic script missing from artifact: $required"
+            }
+          }
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ampall-windows-source-inspection
+          path: ${{ runner.temp }}/AmpAll-Windows-SourceInspection/**
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ampall-windows-net48-release
+          path: ${{ runner.temp }}/AmpAll-Windows/AMPLIFiRemoteTest/bin/Release/**

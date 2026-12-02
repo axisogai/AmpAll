@@ -1,0 +1,244 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
+using AmpAll.PresetFormat;
+
+public static class PresetCodecSelfTest
+{
+    public static string Run()
+    {
+        var names = new List<string> { "Gain", "Delay", "GuitarProc", "TapeEcho", "GateEnableState" };
+        var bytes = new List<byte>();
+        Add(bytes, Int32.MinValue, 2, BitConverter.GetBytes(2));
+        Add(bytes, Int32.MinValue + 1, 2, BitConverter.GetBytes(unchecked((int)0x50525350)));
+        Add(bytes, 0, 4, Encoding.ASCII.GetBytes("Lead the Way\0"));
+        Add(bytes, Int32.MinValue + 2, 0, new byte[0]);
+        Add(bytes, Int32.MinValue, 2, BitConverter.GetBytes(1));
+        Add(bytes, Int32.MinValue + 3, 7, BitConverter.GetBytes(2));
+        Add(bytes, Int32.MinValue + 5, 7, BitConverter.GetBytes(3));
+        Add(bytes, 1, 3, BitConverter.GetBytes(0.5f));
+        Add(bytes, 4, 1, BitConverter.GetBytes(1));
+        Add(bytes, unchecked((int)0x80000004), 0, new byte[0]);
+        Add(bytes, Int32.MinValue + 2, 0, new byte[0]);
+        bytes.AddRange(new byte[] { 0xAA, 0xBB, 0xCC });
+
+        byte[] source = bytes.ToArray();
+        var doc = PresetDocument.Parse(source, names);
+        Assert(!doc.IsComplete, "Unknown tail must be reported as unparsed.");
+        Assert(doc.Records.Count == 11, "Record count");
+        Assert(doc.Records[5].KeyName == "BLOCK", "BLOCK marker");
+        Assert(doc.Records[5].Int32Value == 2, "BLOCK ID");
+        Assert(doc.Records[5].SymbolName == null, "Marker payload is not key symbol");
+        Assert(doc.Blocks.Count == 1, "Block view count");
+        Assert(doc.Blocks[0].BlockName == "GuitarProc", "Block symbol resolution");
+        Assert(doc.Blocks[0].FlowName == "TapeEcho", "Flow symbol resolution");
+        Assert(doc.Blocks[0].Records.Count == 5, "Block view record range");
+        Assert(doc.Records[6].KeyName == "FLOW", "FLOW marker");
+        Assert(doc.Records[7].SymbolName == "Delay", "Exact symbol mapping");
+        Assert(doc.Name == "Lead the Way", "Preset name from info section");
+        var renamed = doc.WithName("Local Name");
+        Assert(renamed.Name == "Local Name", "Local preset rename");
+        Assert(renamed.Records[2].RawPayload[renamed.Records[2].RawPayload.Length - 1] == 0, "Edited name remains NUL terminated");
+        var shortName = doc.WithName("X");
+        byte[] shortNameBytes = shortName.ToByteArray();
+        var shortNameParsed = PresetDocument.Parse(shortNameBytes, names);
+        Assert(shortName.Name == "X" && shortNameParsed.Name == "X", "Shorter preset name round-trip");
+        Assert(shortName.Records[3].Offset == shortName.Records[2].Offset + shortName.Records[2].EncodedLength,
+            "Offsets remain contiguous after shorter text edit");
+        Assert(shortName.Records[3].Offset < doc.Records[3].Offset, "Following record offsets shift after shorter text edit");
+        Assert(Math.Abs(shortNameParsed.Records[7].SingleValue - 0.5f) < 0.00001f,
+            "Following parameter survives shorter text edit");
+        Assert(Equal(shortNameParsed.TrailingBytes, new byte[] { 0xAA, 0xBB, 0xCC }),
+            "Trailing bytes survive shorter text edit");
+
+        var longName = doc.WithName("A Much Longer Local Preset Name");
+        byte[] longNameBytes = longName.ToByteArray();
+        var longNameParsed = PresetDocument.Parse(longNameBytes, names);
+        Assert(longName.Name == "A Much Longer Local Preset Name" &&
+            longNameParsed.Name == "A Much Longer Local Preset Name", "Longer preset name round-trip");
+        Assert(longName.Records[3].Offset == longName.Records[2].Offset + longName.Records[2].EncodedLength,
+            "Offsets remain contiguous after longer text edit");
+        Assert(longName.Records[3].Offset > doc.Records[3].Offset, "Following record offsets shift after longer text edit");
+        Assert(Math.Abs(longNameParsed.Records[7].SingleValue - 0.5f) < 0.00001f,
+            "Following parameter survives longer text edit");
+        Assert(Equal(longNameParsed.TrailingBytes, new byte[] { 0xAA, 0xBB, 0xCC }),
+            "Trailing bytes survive longer text edit");
+
+        bool nonAsciiNameRejected = false;
+        try { doc.WithName("Preset japonês 音"); }
+        catch (ArgumentException) { nonAsciiNameRejected = true; }
+        Assert(nonAsciiNameRejected, "Non-ASCII preset name is rejected instead of lossy replacement");
+        bool embeddedNulNameRejected = false;
+        try { doc.WithName("Preset" + '\0' + "Name"); }
+        catch (ArgumentException) { embeddedNulNameRejected = true; }
+        Assert(embeddedNulNameRejected, "Embedded NUL in preset name is rejected");
+        Assert(doc.Name == "Lead the Way", "Rejected name edits leave original document unchanged");
+        Assert(doc.Blocks[0].Parameters.Count == 2, "Block parameter view");
+        Assert(doc.FindParameter("GuitarProc", "Delay") != null, "Block parameter lookup");
+        var gate = doc.FindParameter("GuitarProc", "GateEnableState")
+            ?? throw new Exception("Preset codec self-test failed: Boolean parameter lookup");
+        Assert(gate.IsBoolean && gate.BooleanValue, "Boolean parameter typing");
+        var gateOff = doc.ReplaceRecord(8, gate.WithBoolean(false));
+        var gateOffParsed = PresetDocument.Parse(gateOff.ToByteArray(), names);
+        var reparsedGate = gateOffParsed.FindParameter("GuitarProc", "GateEnableState")
+            ?? throw new Exception("Preset codec self-test failed: edited Boolean lookup");
+        Assert(!reparsedGate.BooleanValue, "Local Boolean edit");
+        Assert(doc.Records[5].IsEnum, "Enum block marker typing");
+        Assert(doc.Records[9].KeyName == "KEY:0x80000004", "Unknown key preservation");
+        Assert(doc.ToByteArray().Length == source.Length, "Round-trip length");
+        Assert(Equal(doc.ToByteArray(), source), "Byte-for-byte unchanged round trip");
+        Assert(doc.TrailingBytes.Length == 3, "Trailing bytes retained");
+
+        var edited = doc.ReplaceRecord(7, doc.Records[7].WithSingle(0.75f));
+        byte[] editedBytes = edited.ToByteArray();
+        Assert(editedBytes.Length == source.Length, "Same-size edit retains document length");
+        Assert(editedBytes[editedBytes.Length - 1] == 0xCC, "Tail survives edit");
+        var reparsed = PresetDocument.Parse(editedBytes, names);
+        Assert(Math.Abs(reparsed.Records[7].SingleValue - 0.75f) < 0.00001f, "Edited float round-trip");
+        Assert(reparsed.Records[9].KeyName == "KEY:0x80000004", "Unknown record survives edit");
+
+        TestMalformedRecords(names);
+        TestMalformedSectionMarker(names);
+        TestSectionEndResetsSection(names);
+        TestMissingSymbolIndex(source);
+
+        var index = SymbolTableText.ParseIndex("0000;Gain\r\n0001;Delay\r\n0002;GuitarProc\r\n0003;TapeEcho\r\n");
+        Assert(index.Count == 4 && index[3] == "TapeEcho", "Symbol index import");
+        TestMalformedSymbolIndexes();
+        string tempDir = Path.Combine(Path.GetTempPath(), "AmpAllPresetCodec-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            string presetPath = Path.Combine(tempDir, "source.bin");
+            string symbolsPath = Path.Combine(tempDir, "symbols.txt");
+            string copyPath = Path.Combine(tempDir, "edited-copy.bin");
+            File.WriteAllBytes(presetPath, source);
+            File.WriteAllText(symbolsPath, "0000;Gain\r\n0001;Delay\r\n0002;GuitarProc\r\n0003;TapeEcho\r\n0004;GateEnableState\r\n", Encoding.UTF8);
+            var loaded = PresetFileStore.Load(presetPath, symbolsPath);
+            Assert(Equal(loaded.ToByteArray(), source), "Local file load round-trip");
+            PresetFileStore.SaveNewFile(loaded.WithName("Saved Copy"), copyPath);
+            var saved = PresetFileStore.Load(copyPath, symbolsPath);
+            Assert(saved.Name == "Saved Copy", "Local create-new save");
+            bool refusedOverwrite = false;
+            try { PresetFileStore.SaveNewFile(saved, copyPath); }
+            catch (IOException) { refusedOverwrite = true; }
+            Assert(refusedOverwrite, "Local save must never overwrite");
+        }
+        finally { Directory.Delete(tempDir, true); }
+        return "PASS: record parse, malformed/truncated boundaries, unknown marker, tail preservation, exact round-trip, local float edit, optional/malformed symbol index.";
+    }
+
+    private static void TestMalformedSymbolIndexes()
+    {
+        bool duplicateRejected = false;
+        try { SymbolTableText.ParseIndex("0000;Gain\n0000;Delay\n"); }
+        catch (FormatException) { duplicateRejected = true; }
+        Assert(duplicateRejected, "Duplicate symbol IDs are rejected");
+
+        bool gapRejected = false;
+        try { SymbolTableText.ParseIndex("0000;Gain\n0002;GuitarProc\n"); }
+        catch (FormatException) { gapRejected = true; }
+        Assert(gapRejected, "Non-contiguous symbol IDs are rejected");
+
+        bool malformedRejected = false;
+        try { SymbolTableText.ParseIndex("0000;Gain\ninvalid;Delay\n"); }
+        catch (FormatException) { malformedRejected = true; }
+        Assert(malformedRejected, "Malformed symbol ID is rejected");
+
+        bool emptyRejected = false;
+        try { SymbolTableText.ParseIndex(String.Empty); }
+        catch (FormatException) { emptyRejected = true; }
+        Assert(emptyRejected, "Empty symbol index is rejected");
+    }
+
+    private static void TestSectionEndResetsSection(IList<string> names)
+    {
+        var bytes = new List<byte>();
+        Add(bytes, Int32.MinValue, 2, BitConverter.GetBytes(1));
+        Add(bytes, Int32.MinValue + 3, 7, BitConverter.GetBytes(2));
+        Add(bytes, Int32.MinValue + 2, 0, new byte[0]);
+        // A BLOCK marker after SECTION_END must not inherit the old DSP section state.
+        Add(bytes, Int32.MinValue + 3, 7, BitConverter.GetBytes(2));
+        Add(bytes, Int32.MinValue + 2, 0, new byte[0]);
+        var doc = PresetDocument.Parse(bytes.ToArray(), names);
+        Assert(doc.IsComplete, "SECTION_END fixture parses completely");
+        Assert(doc.Blocks.Count == 1, "SECTION_END resets the active section before later markers");
+    }
+
+    private static void TestMissingSymbolIndex(byte[] source)
+    {
+        // Symbol metadata is optional; raw records and structural views remain usable without it.
+        var doc = PresetDocument.Parse(source, null);
+        Assert(doc.Records[7].SymbolName == null, "Missing symbol index leaves parameter name unresolved");
+        Assert(doc.Blocks.Count == 1, "Missing symbol index preserves block structure");
+        Assert(doc.Blocks[0].BlockName == null && doc.Blocks[0].FlowName == null,
+            "Missing symbol index leaves block and flow names unresolved");
+        Assert(doc.FindParameter("GuitarProc", "Delay") == null,
+            "Named lookup safely returns no match without symbol metadata");
+    }
+
+    private static void TestMalformedRecords(IList<string> names)
+    {
+        byte[] fixedTruncated = new byte[8];
+        BitConverter.GetBytes(123).CopyTo(fixedTruncated, 0);
+        BitConverter.GetBytes((ushort)3).CopyTo(fixedTruncated, 4);
+        fixedTruncated[6] = 0xAA; fixedTruncated[7] = 0xBB;
+        var fixedDoc = PresetDocument.Parse(fixedTruncated, names);
+        Assert(!fixedDoc.IsComplete && fixedDoc.Records.Count == 0, "Truncated fixed-width record rejected");
+        Assert(Equal(fixedDoc.TrailingBytes, fixedTruncated), "Truncated fixed-width tail preserved");
+
+        byte[] textTruncated = new byte[10];
+        BitConverter.GetBytes(123).CopyTo(textTruncated, 0);
+        BitConverter.GetBytes((ushort)4).CopyTo(textTruncated, 4);
+        textTruncated[6] = 8;
+        var textDoc = PresetDocument.Parse(textTruncated, names);
+        Assert(!textDoc.IsComplete && textDoc.Records.Count == 0, "Truncated text payload rejected");
+        Assert(Equal(textDoc.TrailingBytes, textTruncated), "Truncated text tail preserved");
+
+        byte[] textLengthTruncated = new byte[8];
+        BitConverter.GetBytes(123).CopyTo(textLengthTruncated, 0);
+        BitConverter.GetBytes((ushort)4).CopyTo(textLengthTruncated, 4);
+        textLengthTruncated[6] = 1;
+        var textLengthDoc = PresetDocument.Parse(textLengthTruncated, names);
+        Assert(!textLengthDoc.IsComplete && textLengthDoc.Records.Count == 0, "Incomplete text length rejected");
+        Assert(Equal(textLengthDoc.TrailingBytes, textLengthTruncated), "Incomplete length tail preserved");
+
+        byte[] unknownType = new byte[7];
+        BitConverter.GetBytes(123).CopyTo(unknownType, 0);
+        BitConverter.GetBytes((ushort)9).CopyTo(unknownType, 4);
+        unknownType[6] = 0xFE;
+        var unknownDoc = PresetDocument.Parse(unknownType, names);
+        Assert(!unknownDoc.IsComplete && unknownDoc.Records.Count == 0, "Unsupported record type rejected");
+        Assert(Equal(unknownDoc.TrailingBytes, unknownType), "Unsupported type tail preserved");
+    }
+
+    private static void TestMalformedSectionMarker(IList<string> names)
+    {
+        // A SECTION marker with a non-Int32 type must not throw during block-view enumeration.
+        byte[] malformedSection = new byte[6];
+        BitConverter.GetBytes(Int32.MinValue).CopyTo(malformedSection, 0);
+        BitConverter.GetBytes((ushort)0).CopyTo(malformedSection, 4);
+        var doc = PresetDocument.Parse(malformedSection, names);
+        Assert(doc.IsComplete && doc.Records.Count == 1, "Malformed SECTION marker remains structurally parsed");
+        Assert(doc.Blocks.Count == 0, "Malformed SECTION marker safely resets section without throwing");
+    }
+
+    private static void Add(List<byte> target, int key, ushort type, byte[] payload)
+    {
+        target.AddRange(BitConverter.GetBytes(key));
+        target.AddRange(BitConverter.GetBytes(type));
+        if (type == 4) target.AddRange(BitConverter.GetBytes(payload.Length));
+        target.AddRange(payload);
+    }
+    private static bool Equal(byte[] a, byte[] b)
+    {
+        if (a.Length != b.Length) return false;
+        for (int i = 0; i < a.Length; i++) if (a[i] != b[i]) return false;
+        return true;
+    }
+    private static void Assert(bool ok, string name)
+    {
+        if (!ok) throw new Exception("Preset codec self-test failed: " + name);
+    }
+}

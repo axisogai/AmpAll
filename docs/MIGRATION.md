@@ -25,11 +25,12 @@
 - [x] Identify Android source branch and baseline commit.
 - [x] Locate latest Windows .NET Framework 4.8 source archive.
 - [ ] Import Windows source tree and verify inventory.
-- [ ] Import Android source tree and verify inventory.
-- [ ] Add CI workflows for Windows and Android.
+- [x] Import Android source tree and verify inventory (127/127 files, including binary resources).
+- [x] Add Android CI workflow for integration branches.
+- [ ] Add Windows CI workflow after importing and validating the Windows project.
 - [ ] Build both applications from AmpAll.
 - [ ] Perform safe read-only AMPLIFi 75 hardware validation.
 
 ## Important
 
-The source projects have not yet been imported by this initial documentation commit. Do not treat this repository as a complete application until both imports and clean builds are verified.
+The Android source tree has been imported and its file inventory matches the source branch. Its first CI run is in progress. The Windows source archive is available for migration, but has not yet been imported. Do not treat this repository as a complete application until the Windows import and clean builds are verified.

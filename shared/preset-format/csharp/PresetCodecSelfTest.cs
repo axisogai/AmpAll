@@ -40,6 +40,31 @@ public static class PresetCodecSelfTest
         var renamed = doc.WithName("Local Name");
         Assert(renamed.Name == "Local Name", "Local preset rename");
         Assert(renamed.Records[2].RawPayload[renamed.Records[2].RawPayload.Length - 1] == 0, "Edited name remains NUL terminated");
+        var shortName = doc.WithName("X");
+        byte[] shortNameBytes = shortName.ToByteArray();
+        var shortNameParsed = PresetDocument.Parse(shortNameBytes, names);
+        Assert(shortName.Name == "X" && shortNameParsed.Name == "X", "Shorter preset name round-trip");
+        Assert(shortName.Records[3].Offset == shortName.Records[2].Offset + shortName.Records[2].EncodedLength,
+            "Offsets remain contiguous after shorter text edit");
+        Assert(shortName.Records[3].Offset < doc.Records[3].Offset, "Following record offsets shift after shorter text edit");
+        Assert(Math.Abs(shortNameParsed.Records[7].SingleValue - 0.5f) < 0.00001f,
+            "Following parameter survives shorter text edit");
+        Assert(Equal(shortNameParsed.TrailingBytes, new byte[] { 0xAA, 0xBB, 0xCC }),
+            "Trailing bytes survive shorter text edit");
+
+        var longName = doc.WithName("A Much Longer Local Preset Name");
+        byte[] longNameBytes = longName.ToByteArray();
+        var longNameParsed = PresetDocument.Parse(longNameBytes, names);
+        Assert(longName.Name == "A Much Longer Local Preset Name" &&
+            longNameParsed.Name == "A Much Longer Local Preset Name", "Longer preset name round-trip");
+        Assert(longName.Records[3].Offset == longName.Records[2].Offset + longName.Records[2].EncodedLength,
+            "Offsets remain contiguous after longer text edit");
+        Assert(longName.Records[3].Offset > doc.Records[3].Offset, "Following record offsets shift after longer text edit");
+        Assert(Math.Abs(longNameParsed.Records[7].SingleValue - 0.5f) < 0.00001f,
+            "Following parameter survives longer text edit");
+        Assert(Equal(longNameParsed.TrailingBytes, new byte[] { 0xAA, 0xBB, 0xCC }),
+            "Trailing bytes survive longer text edit");
+
         bool nonAsciiNameRejected = false;
         try { doc.WithName("Preset japonês 音"); }
         catch (ArgumentException) { nonAsciiNameRejected = true; }

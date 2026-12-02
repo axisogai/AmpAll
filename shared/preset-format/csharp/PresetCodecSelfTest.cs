@@ -26,7 +26,7 @@ public static class PresetCodecSelfTest
         bytes.AddRange(new byte[] { 0xAA, 0xBB, 0xCC });
 
         byte[] source = bytes.ToArray();
-        var doc = PresetDocument.Parse(source, names);
+        var doc = PresetDocument.ParseForTesting(source, names);
         Assert(!doc.IsComplete, "Unknown tail must be reported as unparsed.");
         Assert(doc.Records.Count == 11, "Record count");
         bool incompleteReplaceRejected = false;
@@ -40,7 +40,7 @@ public static class PresetCodecSelfTest
         Assert(Equal(doc.ToByteArray(), source), "Incomplete document remains exactly readable and round-trippable");
         byte[] completeFixture = new byte[source.Length - 3];
         Array.Copy(source, completeFixture, completeFixture.Length);
-        var editableDoc = PresetDocument.Parse(completeFixture, names);
+        var editableDoc = PresetDocument.ParseForTesting(completeFixture, names);
         Assert(editableDoc.IsComplete, "Editable fixture excludes the malformed trailing bytes");
         Assert(editableDoc.CanEdit, "Byte-complete fixture without PARAM_COUNT remains editable");
         Assert(doc.Records[5].KeyName == "BLOCK", "BLOCK marker");
@@ -58,7 +58,7 @@ public static class PresetCodecSelfTest
         Assert(renamed.Records[2].RawPayload[renamed.Records[2].RawPayload.Length - 1] == 0, "Edited name remains NUL terminated");
         var shortName = editableDoc.WithName("X");
         byte[] shortNameBytes = shortName.ToByteArray();
-        var shortNameParsed = PresetDocument.Parse(shortNameBytes, names);
+        var shortNameParsed = PresetDocument.ParseForTesting(shortNameBytes, names);
         Assert(shortName.Name == "X" && shortNameParsed.Name == "X", "Shorter preset name round-trip");
         Assert(shortName.Records[3].Offset == shortName.Records[2].Offset + shortName.Records[2].EncodedLength,
             "Offsets remain contiguous after shorter text edit");
@@ -70,7 +70,7 @@ public static class PresetCodecSelfTest
 
         var longName = editableDoc.WithName("A Much Longer Local Preset Name");
         byte[] longNameBytes = longName.ToByteArray();
-        var longNameParsed = PresetDocument.Parse(longNameBytes, names);
+        var longNameParsed = PresetDocument.ParseForTesting(longNameBytes, names);
         Assert(longName.Name == "A Much Longer Local Preset Name" &&
             longNameParsed.Name == "A Much Longer Local Preset Name", "Longer preset name round-trip");
         Assert(longName.Records[3].Offset == longName.Records[2].Offset + longName.Records[2].EncodedLength,
@@ -87,14 +87,14 @@ public static class PresetCodecSelfTest
         resizedAgain = resizedAgain.WithName("A Much Longer Local Preset Name");
         resizedAgain = resizedAgain.WithName("Mid-size Name");
         byte[] resizedAgainBytes = resizedAgain.ToByteArray();
-        var resizedAgainParsed = PresetDocument.Parse(resizedAgainBytes, names);
+        var resizedAgainParsed = PresetDocument.ParseForTesting(resizedAgainBytes, names);
         Assert(resizedAgainParsed.Name == "Mid-size Name", "Repeated variable-length rename sequence");
         Assert(resizedAgain.Records[3].Offset == resizedAgain.Records[2].Offset + resizedAgain.Records[2].EncodedLength,
             "Offsets remain contiguous after repeated variable-length edits");
         Assert(Math.Abs(resizedAgainParsed.Records[7].SingleValue - 0.5f) < 0.00001f,
             "Following parameter survives repeated variable-length edits");
         var resizedParameter = resizedAgain.ReplaceRecord(7, resizedAgain.Records[7].WithSingle(0.875f));
-        var resizedParameterParsed = PresetDocument.Parse(resizedParameter.ToByteArray(), names);
+        var resizedParameterParsed = PresetDocument.ParseForTesting(resizedParameter.ToByteArray(), names);
         Assert(Math.Abs(resizedParameterParsed.Records[7].SingleValue - 0.875f) < 0.00001f,
             "Fixed-width parameter remains editable after repeated text resizing");
         Assert(resizedParameterParsed.IsComplete && resizedParameterParsed.TrailingBytes.Length == 0,
@@ -115,7 +115,7 @@ public static class PresetCodecSelfTest
             ?? throw new Exception("Preset codec self-test failed: Boolean parameter lookup");
         Assert(gate.IsBoolean && gate.BooleanValue, "Boolean parameter typing");
         var gateOff = editableDoc.ReplaceRecord(8, gate.WithBoolean(false));
-        var gateOffParsed = PresetDocument.Parse(gateOff.ToByteArray(), names);
+        var gateOffParsed = PresetDocument.ParseForTesting(gateOff.ToByteArray(), names);
         var reparsedGate = gateOffParsed.FindParameter("GuitarProc", "GateEnableState")
             ?? throw new Exception("Preset codec self-test failed: edited Boolean lookup");
         Assert(!reparsedGate.BooleanValue, "Local Boolean edit");
@@ -128,7 +128,7 @@ public static class PresetCodecSelfTest
         var edited = editableDoc.ReplaceRecord(7, editableDoc.Records[7].WithSingle(0.75f));
         byte[] editedBytes = edited.ToByteArray();
         Assert(editedBytes.Length == completeFixture.Length, "Same-size edit retains complete document length");
-        var reparsed = PresetDocument.Parse(editedBytes, names);
+        var reparsed = PresetDocument.ParseForTesting(editedBytes, names);
         Assert(Math.Abs(reparsed.Records[7].SingleValue - 0.75f) < 0.00001f, "Edited float round-trip");
         Assert(reparsed.Records[9].KeyName == "KEY:0x80000004", "Unknown record survives edit");
 
@@ -136,7 +136,7 @@ public static class PresetCodecSelfTest
         // display-rounded approximation. Include the value used in the manual UI test.
         const float manualFloatValue = 0.456789f;
         var preciseFloatEdit = editableDoc.ReplaceRecord(7, editableDoc.Records[7].WithSingle(manualFloatValue));
-        var preciseFloatParsed = PresetDocument.Parse(preciseFloatEdit.ToByteArray(), names);
+        var preciseFloatParsed = PresetDocument.ParseForTesting(preciseFloatEdit.ToByteArray(), names);
         Assert(SameSingle(preciseFloatParsed.Records[7].SingleValue, manualFloatValue),
             "Float edit preserves exact IEEE-754 bits through serialization and parse");
 
@@ -181,7 +181,7 @@ public static class PresetCodecSelfTest
             Assert(!File.Exists(copyPath), "Rejected incomplete save creates no destination file");
 
             string invalidStructurePath = Path.Combine(tempDir, "invalid-structure.bin");
-            var invalidStructure = PresetDocument.Parse(CreateDspCountFixture(1, false, 2), index);
+            var invalidStructure = PresetDocument.ParseForTesting(CreateDspCountFixture(1, false, 2), index);
             bool structuralSaveRejected = false;
             try { PresetFileStore.SaveNewFile(invalidStructure, invalidStructurePath); }
             catch (InvalidOperationException) { structuralSaveRejected = true; }
@@ -243,6 +243,13 @@ public static class PresetCodecSelfTest
             File.WriteAllBytes(presetPath, preset);
             File.WriteAllText(indexPath, indexText, new UTF8Encoding(true));
             File.WriteAllBytes(rawPath, rawSymbols);
+            var rawParsed = PresetDocument.Parse(preset, SymbolTableText.ParseIndex(indexText));
+            Assert(rawParsed.IsComplete && !rawParsed.CanEdit && rawParsed.ProvenanceRequired,
+                "Direct parsing without file-manifest verification is read-only");
+            bool rawParseEditRejected = false;
+            try { rawParsed.ReplaceRecord(7, rawParsed.Records[7].WithSingle(0.75f)); }
+            catch (InvalidOperationException) { rawParseEditRejected = true; }
+            Assert(rawParseEditRejected, "Direct parser API cannot bypass capture provenance");
             string manifestPath = Path.Combine(validFolder, "AmpAll_CaptureManifest_test.txt");
             string manifest = String.Join(Environment.NewLine, new[] {
                 "SchemaVersion=1",
@@ -329,7 +336,7 @@ public static class PresetCodecSelfTest
         Add(bytes, 12, 7, BitConverter.GetBytes(unchecked((int)0x89ABCDEF)));
         Add(bytes, 13, 4, Encoding.ASCII.GetBytes("Original\0"));
         var source = bytes.ToArray();
-        var doc = PresetDocument.Parse(source, null);
+        var doc = PresetDocument.ParseForTesting(source, null);
         Assert(doc.IsComplete && doc.Records.Count == 4, "Primitive type fixture parses completely");
         bool booleanIntSetterRejected = false;
         try { doc.Records[0].WithInt32(2); }
@@ -341,28 +348,28 @@ public static class PresetCodecSelfTest
         Assert(enumIntSetterRejected, "WithInt32 rejects Enum records");
 
         var boolFalse = doc.ReplaceRecord(0, doc.Records[0].WithBoolean(false));
-        var boolFalseParsed = PresetDocument.Parse(boolFalse.ToByteArray(), null);
+        var boolFalseParsed = PresetDocument.ParseForTesting(boolFalse.ToByteArray(), null);
         Assert(boolFalseParsed.Records[0].BooleanValue == false &&
             Equal(boolFalseParsed.Records[0].RawPayload, BitConverter.GetBytes(0)),
             "Boolean false is serialized as canonical zero");
         var boolTrue = doc.ReplaceRecord(0, doc.Records[0].WithBoolean(true));
-        var boolTrueParsed = PresetDocument.Parse(boolTrue.ToByteArray(), null);
+        var boolTrueParsed = PresetDocument.ParseForTesting(boolTrue.ToByteArray(), null);
         Assert(boolTrueParsed.Records[0].BooleanValue &&
             Equal(boolTrueParsed.Records[0].RawPayload, BitConverter.GetBytes(1)),
             "Boolean true is serialized as canonical one");
 
         var intMin = doc.ReplaceRecord(1, doc.Records[1].WithInt32(Int32.MinValue));
         var intMax = intMin.ReplaceRecord(1, intMin.Records[1].WithInt32(Int32.MaxValue));
-        var intParsed = PresetDocument.Parse(intMax.ToByteArray(), null);
+        var intParsed = PresetDocument.ParseForTesting(intMax.ToByteArray(), null);
         Assert(intParsed.Records[1].Int32Value == Int32.MaxValue,
             "Int32 maximum survives edit, serialization and parse");
-        var intMinParsed = PresetDocument.Parse(intMin.ToByteArray(), null);
+        var intMinParsed = PresetDocument.ParseForTesting(intMin.ToByteArray(), null);
         Assert(intMinParsed.Records[1].Int32Value == Int32.MinValue,
             "Int32 minimum survives edit, serialization and parse");
 
         var enumValue = unchecked((int)0xFEDCBA98);
         var enumEdit = doc.ReplaceRecord(2, doc.Records[2].WithEnum(enumValue));
-        var enumParsed = PresetDocument.Parse(enumEdit.ToByteArray(), null);
+        var enumParsed = PresetDocument.ParseForTesting(enumEdit.ToByteArray(), null);
         Assert(enumParsed.Records[2].IsEnum && enumParsed.Records[2].Int32Value == enumValue,
             "Enum edit preserves the complete signed 32-bit payload");
 
@@ -385,7 +392,7 @@ public static class PresetCodecSelfTest
         {
             byte[] truncatedHeader = new byte[headerLength];
             for (int i = 0; i < truncatedHeader.Length; i++) truncatedHeader[i] = (byte)(0xA0 + i);
-            var parsed = PresetDocument.Parse(truncatedHeader, null);
+            var parsed = PresetDocument.ParseForTesting(truncatedHeader, null);
             Assert(!parsed.IsComplete && parsed.Records.Count == 0,
                 "Every partial record-header length is rejected: " + headerLength);
             Assert(Equal(parsed.TrailingBytes, truncatedHeader),
@@ -399,7 +406,7 @@ public static class PresetCodecSelfTest
             var bytes = new List<byte>();
             Add(bytes, 123, 2, new byte[payloadLength]);
             byte[] fixture = bytes.ToArray();
-            var parsed = PresetDocument.Parse(fixture, null);
+            var parsed = PresetDocument.ParseForTesting(fixture, null);
             Assert(!parsed.IsComplete && parsed.Records.Count == 0,
                 "Every truncated fixed-width payload is rejected: " + payloadLength);
             Assert(Equal(parsed.TrailingBytes, fixture),
@@ -414,7 +421,7 @@ public static class PresetCodecSelfTest
             byte[] prefix = BitConverter.GetBytes(3);
             for (int i = 0; i < lengthBytes; i++) bytes.Add(prefix[i]);
             byte[] fixture = bytes.ToArray();
-            var parsed = PresetDocument.Parse(fixture, null);
+            var parsed = PresetDocument.ParseForTesting(fixture, null);
             Assert(!parsed.IsComplete && parsed.Records.Count == 0,
                 "Every truncated text-length prefix is rejected: " + lengthBytes);
             Assert(Equal(parsed.TrailingBytes, fixture),
@@ -428,7 +435,7 @@ public static class PresetCodecSelfTest
             bytes.AddRange(BitConverter.GetBytes((ushort)4));
             bytes.AddRange(BitConverter.GetBytes(invalidLength));
             byte[] fixture = bytes.ToArray();
-            var parsed = PresetDocument.Parse(fixture, null);
+            var parsed = PresetDocument.ParseForTesting(fixture, null);
             Assert(!parsed.IsComplete && parsed.Records.Count == 0,
                 "Invalid text length is rejected: " + invalidLength);
             Assert(Equal(parsed.TrailingBytes, fixture),
@@ -437,7 +444,7 @@ public static class PresetCodecSelfTest
 
         var emptyTextBytes = new List<byte>();
         Add(emptyTextBytes, 200, 4, new byte[0]);
-        var emptyText = PresetDocument.Parse(emptyTextBytes.ToArray(), null);
+        var emptyText = PresetDocument.ParseForTesting(emptyTextBytes.ToArray(), null);
         Assert(emptyText.IsComplete && emptyText.Records.Count == 1 && emptyText.Records[0].TextValue == String.Empty,
             "Zero-length text payload parses as an empty value");
         Assert(Equal(emptyText.ToByteArray(), emptyTextBytes.ToArray()),
@@ -445,7 +452,7 @@ public static class PresetCodecSelfTest
 
         var unterminatedTextBytes = new List<byte>();
         Add(unterminatedTextBytes, 201, 4, Encoding.ASCII.GetBytes("ABC"));
-        var unterminatedText = PresetDocument.Parse(unterminatedTextBytes.ToArray(), null);
+        var unterminatedText = PresetDocument.ParseForTesting(unterminatedTextBytes.ToArray(), null);
         Assert(unterminatedText.IsComplete && unterminatedText.Records[0].TextValue == "ABC",
             "Text payload without a NUL terminator is parsed without inventing bytes");
         Assert(Equal(unterminatedText.ToByteArray(), unterminatedTextBytes.ToArray()),
@@ -457,7 +464,7 @@ public static class PresetCodecSelfTest
         validThenUnknown.AddRange(BitConverter.GetBytes((ushort)99));
         validThenUnknown.Add(0xDE);
         byte[] mixedFixture = validThenUnknown.ToArray();
-        var mixed = PresetDocument.Parse(mixedFixture, null);
+        var mixed = PresetDocument.ParseForTesting(mixedFixture, null);
         Assert(!mixed.IsComplete && mixed.Records.Count == 1 && mixed.Records[0].Int32Value == 42,
             "Valid records before an unsupported record remain available");
         byte[] unsupportedTail = new byte[mixedFixture.Length - mixed.Records[0].EncodedLength];
@@ -469,7 +476,7 @@ public static class PresetCodecSelfTest
 
         var unknownNegativeKey = new List<byte>();
         Add(unknownNegativeKey, unchecked((int)0x81234567), 2, BitConverter.GetBytes(-7654321));
-        var negativeKeyDoc = PresetDocument.Parse(unknownNegativeKey.ToArray(), null);
+        var negativeKeyDoc = PresetDocument.ParseForTesting(unknownNegativeKey.ToArray(), null);
         Assert(negativeKeyDoc.IsComplete && negativeKeyDoc.Records[0].KeyName == "KEY:0x81234567",
             "Unknown negative key retains its unsigned hexadecimal identity");
         Assert(Equal(negativeKeyDoc.ToByteArray(), unknownNegativeKey.ToArray()),
@@ -508,7 +515,7 @@ public static class PresetCodecSelfTest
         // A BLOCK marker after SECTION_END must not inherit the old DSP section state.
         Add(bytes, Int32.MinValue + 3, 7, BitConverter.GetBytes(2));
         Add(bytes, Int32.MinValue + 2, 0, new byte[0]);
-        var doc = PresetDocument.Parse(bytes.ToArray(), names);
+        var doc = PresetDocument.ParseForTesting(bytes.ToArray(), names);
         Assert(doc.IsComplete, "SECTION_END fixture parses completely");
         Assert(doc.Blocks.Count == 1, "SECTION_END resets the active section before later markers");
     }
@@ -531,7 +538,7 @@ public static class PresetCodecSelfTest
         Add(bytes, Int32.MinValue + 2, 0, new byte[0]);
 
         var source = bytes.ToArray();
-        var doc = PresetDocument.Parse(source, names);
+        var doc = PresetDocument.ParseForTesting(source, names);
         Assert(doc.IsComplete && doc.CanEdit, "Ambiguous symbol metadata does not invalidate byte structure");
         Assert(doc.Name == "Known Name", "A unique preset-name symbol remains resolvable");
         Assert(doc.Blocks.Count == 1 && doc.Blocks[0].BlockName == "Amp",
@@ -568,7 +575,7 @@ public static class PresetCodecSelfTest
         Add(duplicateParameters, 0, 3, BitConverter.GetBytes(0.5f));
         Add(duplicateParameters, 0, 3, BitConverter.GetBytes(0.25f));
         Add(duplicateParameters, Int32.MinValue + 2, 0, new byte[0]);
-        var parameterDoc = PresetDocument.Parse(duplicateParameters.ToArray(), names);
+        var parameterDoc = PresetDocument.ParseForTesting(duplicateParameters.ToArray(), names);
         Assert(parameterDoc.CanEdit, "Duplicate parameter lookup fixture remains structurally editable");
         Assert(parameterDoc.FindParameter("Amp", "Drive") == null,
             "Named lookup refuses two records with the same parameter identity");
@@ -584,7 +591,7 @@ public static class PresetCodecSelfTest
         Add(duplicateBlocks, Int32.MinValue + 6, 2, BitConverter.GetBytes(1));
         Add(duplicateBlocks, 0, 3, BitConverter.GetBytes(0.25f));
         Add(duplicateBlocks, Int32.MinValue + 2, 0, new byte[0]);
-        var blockDoc = PresetDocument.Parse(duplicateBlocks.ToArray(), names);
+        var blockDoc = PresetDocument.ParseForTesting(duplicateBlocks.ToArray(), names);
         Assert(blockDoc.CanEdit && blockDoc.Blocks.Count == 2,
             "Duplicate block lookup fixture remains structurally editable");
         Assert(blockDoc.FindParameter("Amp", "Drive") == null,
@@ -594,7 +601,7 @@ public static class PresetCodecSelfTest
     private static void TestMissingSymbolIndex(byte[] source)
     {
         // Symbol metadata is optional; raw records and structural views remain usable without it.
-        var doc = PresetDocument.Parse(source, null);
+        var doc = PresetDocument.ParseForTesting(source, null);
         Assert(doc.Records[7].SymbolName == null, "Missing symbol index leaves parameter name unresolved");
         Assert(doc.Blocks.Count == 1, "Missing symbol index preserves block structure");
         Assert(doc.Blocks[0].BlockName == null && doc.Blocks[0].FlowName == null,
@@ -615,7 +622,7 @@ public static class PresetCodecSelfTest
         BitConverter.GetBytes(123).CopyTo(fixedTruncated, 0);
         BitConverter.GetBytes((ushort)3).CopyTo(fixedTruncated, 4);
         fixedTruncated[6] = 0xAA; fixedTruncated[7] = 0xBB;
-        var fixedDoc = PresetDocument.Parse(fixedTruncated, names);
+        var fixedDoc = PresetDocument.ParseForTesting(fixedTruncated, names);
         Assert(!fixedDoc.IsComplete && fixedDoc.Records.Count == 0, "Truncated fixed-width record rejected");
         Assert(Equal(fixedDoc.TrailingBytes, fixedTruncated), "Truncated fixed-width tail preserved");
 
@@ -623,7 +630,7 @@ public static class PresetCodecSelfTest
         BitConverter.GetBytes(123).CopyTo(textTruncated, 0);
         BitConverter.GetBytes((ushort)4).CopyTo(textTruncated, 4);
         textTruncated[6] = 8;
-        var textDoc = PresetDocument.Parse(textTruncated, names);
+        var textDoc = PresetDocument.ParseForTesting(textTruncated, names);
         Assert(!textDoc.IsComplete && textDoc.Records.Count == 0, "Truncated text payload rejected");
         Assert(Equal(textDoc.TrailingBytes, textTruncated), "Truncated text tail preserved");
 
@@ -631,7 +638,7 @@ public static class PresetCodecSelfTest
         BitConverter.GetBytes(123).CopyTo(textLengthTruncated, 0);
         BitConverter.GetBytes((ushort)4).CopyTo(textLengthTruncated, 4);
         textLengthTruncated[6] = 1;
-        var textLengthDoc = PresetDocument.Parse(textLengthTruncated, names);
+        var textLengthDoc = PresetDocument.ParseForTesting(textLengthTruncated, names);
         Assert(!textLengthDoc.IsComplete && textLengthDoc.Records.Count == 0, "Incomplete text length rejected");
         Assert(Equal(textLengthDoc.TrailingBytes, textLengthTruncated), "Incomplete length tail preserved");
 
@@ -639,7 +646,7 @@ public static class PresetCodecSelfTest
         BitConverter.GetBytes(123).CopyTo(unknownType, 0);
         BitConverter.GetBytes((ushort)9).CopyTo(unknownType, 4);
         unknownType[6] = 0xFE;
-        var unknownDoc = PresetDocument.Parse(unknownType, names);
+        var unknownDoc = PresetDocument.ParseForTesting(unknownType, names);
         Assert(!unknownDoc.IsComplete && unknownDoc.Records.Count == 0, "Unsupported record type rejected");
         Assert(Equal(unknownDoc.TrailingBytes, unknownType), "Unsupported type tail preserved");
     }
@@ -654,7 +661,7 @@ public static class PresetCodecSelfTest
         Add(bytes, Int32.MinValue, 2, BitConverter.GetBytes(2));
         Add(bytes, 0, 4, Encoding.ASCII.GetBytes("Confirmed Name\0"));
         Add(bytes, Int32.MinValue + 2, 0, new byte[0]);
-        var doc = PresetDocument.Parse(bytes.ToArray(), names);
+        var doc = PresetDocument.ParseForTesting(bytes.ToArray(), names);
         Assert(doc.IsComplete && doc.PresetNameRecordIndex == 4,
             "Preset name is identified by SYM:Gain in the PS section, not the first text record");
         Assert(doc.Name == "Confirmed Name", "Confirmed preset name is exposed");
@@ -667,7 +674,7 @@ public static class PresetCodecSelfTest
         Add(wrongSectionBytes, Int32.MinValue, 2, BitConverter.GetBytes(1));
         Add(wrongSectionBytes, 0, 4, Encoding.ASCII.GetBytes("Not a preset name\0"));
         Add(wrongSectionBytes, Int32.MinValue + 2, 0, new byte[0]);
-        var wrongSection = PresetDocument.Parse(wrongSectionBytes.ToArray(), names);
+        var wrongSection = PresetDocument.ParseForTesting(wrongSectionBytes.ToArray(), names);
         Assert(wrongSection.PresetNameRecordIndex == -1 && wrongSection.Name == String.Empty,
             "SYM:Gain text outside the PS section is not treated as the preset name");
 
@@ -676,7 +683,7 @@ public static class PresetCodecSelfTest
         Add(duplicateBytes, 0, 4, Encoding.ASCII.GetBytes("First Name\0"));
         Add(duplicateBytes, 0, 4, Encoding.ASCII.GetBytes("Second Name\0"));
         Add(duplicateBytes, Int32.MinValue + 2, 0, new byte[0]);
-        var duplicate = PresetDocument.Parse(duplicateBytes.ToArray(), names);
+        var duplicate = PresetDocument.ParseForTesting(duplicateBytes.ToArray(), names);
         Assert(duplicate.PresetNameRecordIndex == -1 && duplicate.Name == String.Empty,
             "Ambiguous duplicate SYM:Gain text records disable preset renaming");
         bool ambiguousRenameRejected = false;
@@ -691,7 +698,7 @@ public static class PresetCodecSelfTest
         byte[] malformedSection = new byte[6];
         BitConverter.GetBytes(Int32.MinValue).CopyTo(malformedSection, 0);
         BitConverter.GetBytes((ushort)0).CopyTo(malformedSection, 4);
-        var doc = PresetDocument.Parse(malformedSection, names);
+        var doc = PresetDocument.ParseForTesting(malformedSection, names);
         Assert(doc.IsComplete && doc.Records.Count == 1, "Malformed SECTION marker remains byte-complete");
         Assert(!doc.IsStructurallyValid && !doc.CanEdit, "Malformed SECTION marker is not editable");
         Assert(doc.Blocks.Count == 0, "Malformed SECTION marker safely resets section without throwing");
@@ -699,7 +706,7 @@ public static class PresetCodecSelfTest
 
     private static void TestStructureValidation(IList<string> names)
     {
-        var valid = PresetDocument.Parse(CreateDspCountFixture(2, false, 2), names);
+        var valid = PresetDocument.ParseForTesting(CreateDspCountFixture(2, false, 2), names);
         Assert(valid.IsComplete && valid.IsStructurallyValid && valid.CanEdit,
             "DSP PARAM_COUNT matching two following parameters is valid");
         Assert(valid.Blocks.Count == 1 && valid.Blocks[0].Parameters.Count == 2,
@@ -711,7 +718,7 @@ public static class PresetCodecSelfTest
         var validParameterEdit = valid.ReplaceRecord(7, valid.Records[7].WithSingle(0.75f));
         Assert(validParameterEdit.CanEdit, "A parameter edit that preserves PARAM_COUNT remains editable");
 
-        var mismatch = PresetDocument.Parse(CreateDspCountFixture(1, false, 2), names);
+        var mismatch = PresetDocument.ParseForTesting(CreateDspCountFixture(1, false, 2), names);
         Assert(mismatch.IsComplete && !mismatch.IsStructurallyValid && !mismatch.CanEdit,
             "A byte-complete DSP block with mismatched PARAM_COUNT is read-only");
         Assert(mismatch.StructureIssues.Count > 0, "PARAM_COUNT mismatch exposes a diagnostic");
@@ -726,13 +733,13 @@ public static class PresetCodecSelfTest
         catch (InvalidOperationException) { mismatchEditRejected = true; }
         Assert(mismatchEditRejected, "PARAM_COUNT mismatch blocks model-level edits");
 
-        var negative = PresetDocument.Parse(CreateDspCountFixture(-1, false, 2), names);
+        var negative = PresetDocument.ParseForTesting(CreateDspCountFixture(-1, false, 2), names);
         Assert(!negative.IsStructurallyValid, "Negative PARAM_COUNT is invalid");
 
-        var late = PresetDocument.Parse(CreateDspCountFixture(2, true, 2), names);
+        var late = PresetDocument.ParseForTesting(CreateDspCountFixture(2, true, 2), names);
         Assert(!late.IsStructurallyValid, "PARAM_COUNT after parameters is invalid");
 
-        var wrongType = PresetDocument.Parse(CreateDspCountFixture(2, false, 1), names);
+        var wrongType = PresetDocument.ParseForTesting(CreateDspCountFixture(2, false, 1), names);
         Assert(!wrongType.IsStructurallyValid, "PARAM_COUNT with non-Int32 type is invalid");
 
         var duplicateBytes = new List<byte>();
@@ -741,14 +748,14 @@ public static class PresetCodecSelfTest
         Add(duplicateBytes, Int32.MinValue + 6, 2, BitConverter.GetBytes(0));
         Add(duplicateBytes, Int32.MinValue + 6, 2, BitConverter.GetBytes(0));
         Add(duplicateBytes, Int32.MinValue + 2, 0, new byte[0]);
-        var duplicate = PresetDocument.Parse(duplicateBytes.ToArray(), names);
+        var duplicate = PresetDocument.ParseForTesting(duplicateBytes.ToArray(), names);
         Assert(!duplicate.IsStructurallyValid, "Duplicate PARAM_COUNT markers are invalid");
 
         var wrongBlockTypeBytes = new List<byte>();
         Add(wrongBlockTypeBytes, Int32.MinValue, 2, BitConverter.GetBytes(1));
         Add(wrongBlockTypeBytes, Int32.MinValue + 3, 2, BitConverter.GetBytes(2));
         Add(wrongBlockTypeBytes, Int32.MinValue + 2, 0, new byte[0]);
-        var wrongBlockType = PresetDocument.Parse(wrongBlockTypeBytes.ToArray(), names);
+        var wrongBlockType = PresetDocument.ParseForTesting(wrongBlockTypeBytes.ToArray(), names);
         Assert(wrongBlockType.IsComplete && !wrongBlockType.IsStructurallyValid,
             "BLOCK marker with non-enum payload is byte-complete but structurally invalid");
 
@@ -757,14 +764,14 @@ public static class PresetCodecSelfTest
         Add(wrongFlowBytes, Int32.MinValue + 3, 7, BitConverter.GetBytes(2));
         Add(wrongFlowBytes, Int32.MinValue + 5, 2, BitConverter.GetBytes(3));
         Add(wrongFlowBytes, Int32.MinValue + 2, 0, new byte[0]);
-        Assert(!PresetDocument.Parse(wrongFlowBytes.ToArray(), names).IsStructurallyValid,
+        Assert(!PresetDocument.ParseForTesting(wrongFlowBytes.ToArray(), names).IsStructurallyValid,
             "FLOW marker with non-enum payload is invalid");
 
         var wrongEndBytes = new List<byte>();
         Add(wrongEndBytes, Int32.MinValue, 2, BitConverter.GetBytes(1));
         Add(wrongEndBytes, Int32.MinValue + 3, 7, BitConverter.GetBytes(2));
         Add(wrongEndBytes, Int32.MinValue + 2, 2, BitConverter.GetBytes(0));
-        Assert(!PresetDocument.Parse(wrongEndBytes.ToArray(), names).IsStructurallyValid,
+        Assert(!PresetDocument.ParseForTesting(wrongEndBytes.ToArray(), names).IsStructurallyValid,
             "SECTION_END marker with a payload is invalid");
 
         var multiBlockBytes = new List<byte>();
@@ -780,7 +787,7 @@ public static class PresetCodecSelfTest
         Add(multiBlockBytes, Int32.MinValue + 6, 2, BitConverter.GetBytes(1));
         Add(multiBlockBytes, 2, 3, BitConverter.GetBytes(0.25f));
         Add(multiBlockBytes, Int32.MinValue + 2, 0, new byte[0]);
-        var multiBlock = PresetDocument.Parse(multiBlockBytes.ToArray(), names);
+        var multiBlock = PresetDocument.ParseForTesting(multiBlockBytes.ToArray(), names);
         Assert(multiBlock.IsStructurallyValid && multiBlock.Blocks.Count == 2,
             "PARAM_COUNT is checked independently for each block and unknown negative markers are not counted");
     }

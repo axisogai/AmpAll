@@ -139,6 +139,29 @@ public static class PresetCodecSelfTest
             PresetFileStore.SaveNewFile(loaded.WithName("Saved Copy"), copyPath);
             var saved = PresetFileStore.Load(copyPath, symbolsPath);
             Assert(saved.Name == "Saved Copy", "Local create-new save");
+
+            // Repeat the resize/edit path on a complete document, persist it to a
+            // distinct file, and reopen it through the same local file store used by
+            // the Windows editor. The original source must remain byte-for-byte intact.
+            byte[] completeSource = new byte[source.Length - 3];
+            Array.Copy(source, completeSource, completeSource.Length);
+            var completeDocument = PresetDocument.Parse(completeSource, names);
+            Assert(completeDocument.IsComplete, "Complete local-save fixture parses completely");
+            var completeResized = completeDocument.WithName("A Much Longer Local Preset Name");
+            completeResized = completeResized.WithName("X");
+            completeResized = completeResized.WithName("Mid-size Name");
+            var completeEdited = completeResized.ReplaceRecord(7,
+                completeResized.Records[7].WithSingle(0.625f));
+            string repeatedSavePath = Path.Combine(tempDir, "repeated-rename-edited.bin");
+            PresetFileStore.SaveNewFile(completeEdited, repeatedSavePath);
+            var reopenedEdited = PresetFileStore.Load(repeatedSavePath, symbolsPath);
+            Assert(reopenedEdited.IsComplete, "Reopened edited file remains completely parsed");
+            Assert(reopenedEdited.Name == "Mid-size Name", "Repeated rename survives disk save and reopen");
+            Assert(Math.Abs(reopenedEdited.Records[7].SingleValue - 0.625f) < 0.00001f,
+                "Fixed-width parameter edit survives disk save and reopen after repeated renames");
+            Assert(Equal(File.ReadAllBytes(presetPath), source),
+                "Local save/reopen sequence never changes the original source file");
+
             bool refusedOverwrite = false;
             try { PresetFileStore.SaveNewFile(saved, copyPath); }
             catch (IOException) { refusedOverwrite = true; }

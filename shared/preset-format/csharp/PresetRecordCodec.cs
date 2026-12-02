@@ -455,6 +455,8 @@ namespace AmpAll.PresetFormat
             PresetRecord current = _records[index];
             if (replacement.Key != current.Key || replacement.Type != current.Type)
                 throw new InvalidOperationException("A replacement record must preserve the original key and type.");
+            if (current.HasText && index != PresetNameRecordIndex)
+                throw new InvalidOperationException("Only the uniquely identified SYM:Gain text record in the PS section may be edited.");
             var copy = new List<PresetRecord>(_records);
             copy[index] = replacement;
 

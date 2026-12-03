@@ -123,7 +123,7 @@ Use additional read-only captures of different active tones to determine which r
 
 ## Second active-tone sample: “Back in Black” (2026-12-03)
 
-A second complete read-only capture was made from the same AMPLIFi 75 on firmware 2.60 over COM4. The probe again used Librarian `GET_PRESET_FILE` with index `-1`; no saved preset slot was queried.
+A second complete read-only capture was made from the same AMPLIFi 75 on firmware 2.60 over COM4. The probe used Librarian `GET_PRESET_FILE` with index `-1`; no saved preset slot was queried.
 
 Capture evidence:
 - Capture local time: 2026-12-03 11:45:29 (COM4; manifest UTC 2026-12-03T14:45:29.1138467Z)
@@ -136,38 +136,36 @@ Capture evidence:
 - Decoded stream: 137 records; 1,320 bytes consumed; no trailing bytes
 - Symbol table: 15,764 bytes; 611 entries; CRC32 `B68B291E`
 - Independent record reconstruction: all 137 offsets, keys and types agree with the generated decoded report
-- All 14 DSP blocks have a `PARAM_COUNT` matching the observed following parameter records; 65 parameters are declared across those blocks
+- 14 DSP blocks and 65 parameter records were observed; the block parameter-count structure passed the independent audit
 
-The same symbol table identity and CRC were observed in the 2026-12-02 and 2026-12-03 captures. The preset content differs; the symbol index is the same device/firmware evidence.
+The preset-name record is key `0000`, type 4, with the NUL-terminated ASCII bytes `Back in Black\\0`. This records the observed bytes and does not establish support for other character encodings.
 
-The preset-name record is key `0000`, type 4, with the NUL-terminated ASCII bytes `Back in Black\0`. This records the observed bytes and does not establish support for other character encodings.
+### Corrected block and effect identification
 
-### Blocks and parameters observed
+The following effect/model names are the corrected results of the independent binary/symbol cross-audit. The earlier draft of this section contained incorrect flow-name resolutions; those names and their associated parameter-value table have been removed rather than retained as unverified data.
 
-The following names and IDs are resolved through the 611-entry symbol index bundled with this capture. Parameter values below are decoded from the original little-endian payloads; they are observations, not validated hardware ranges or UI percentages.
+| Block | Confirmed flow / model |
+|---|---|
+| GuitarProc | ToneMatchGuitarFlow |
+| Gate | Gate |
+| VolumePedal | VolumePedal |
+| Wah | Weeper |
+| FX1 | Screamer |
+| FX2 | JetFlanger |
+| FX3 | TapeEcho |
+| FX4 | DarkHall1 |
+| Amp | Solo100Head |
+| Air | TNGAIRReflections |
+| LiveCab | 4x12BritT75Live2x12 |
+| StudioCab | 4x12BritT75Studio421 |
+| PostComp | SharcPodFixedComp |
+| PostEQ | ParaGraphic4_band |
 
-| Block ID / name | Flow ID / model | Parameters |
-|---|---|---|
-| 596 / GuitarProc | 523 / ToneMatchGuitarFlow | FX3MixState=0.61290324; FX4MixState=0.225627; FX1MixState=1; FX2MixState=0.015748; VolumePostState=1; FX1PostState=0; FX2PostState=1; FX3PostState=1; FX4PostState=1; WahEnableState=0; VolumePedalEnableState=1; PostCompEnableState=0; PostEQEnableState=0; FX1EnableState=1; FX2EnableState=0; FX3EnableState=1; FX4EnableState=1; headphoneState=0; ChannelVolumeState=0.527207; GateEnableState=1; CabEnableState=1; StudioModeState=1; FX1MixTypeState=0; FX2MixTypeState=1; FX3MixTypeState=0 |
-| 318 / Gate | 318 / Gate | ThreshState=-70.462402; DecayState=0.454039 |
-| 499 / VolumePedal | 499 / VolumePedal | VolumeState=1; MinVolState=0; MaxVolState=1 |
-| 526 / Wah | 511 / Line6Vetta | PedalState=0.401575 |
-| 527 / FX1 | 196 / AnalogDelay_Mod | TimeState=0.5; FeedbackState=0.5; SpeedState=0.5; DepthState=0.5; SyncSelectState=6 |
-| 529 / FX2 | 169 / L6SineChorus | FreqState=0; DepthState=0.708661; BassState=0.503937; TrebleState=0.787402; SyncSelectState=0 |
-| 531 / FX3 | 198 / L6DigitalDelay | TimeState=0.0338384; FeedbackState=0.270195; BassState=0.5; TrebleState=0.5; SyncSelectState=9 |
-| 533 / FX4 | 311 / RichChamber2 | DecayState=0.235376; PreDelayState=0.0779944; ToneState=0.237465 |
-| 535 / Amp | 105 / BritGainJ900Dist | BassState=0.412256; MidState=0.674095; TrebleState=1; DriveState=0.455432; PresenceState=0.37883 |
-| 536 / Air | 8 / TNGAIRReflections | LevelState=0 |
-| 537 / LiveCab | 368 / 4x12Green20sLive2x12 | no parameter records |
-| 538 / StudioCab | 480 / 4x12Green20sStudio57OffAxis | no parameter records |
-| 539 / PostComp | 381 / SharcPodFixedComp | Thresh/GState=0.669291; GainState=0.11811 |
-| 541 / PostEQ | 384 / ParaGraphic4_band | LowState=0.171429; gainState=0.503937; LMidState=0.0453; gain.1State=0.503937; HMidState=0.344643; GainState=0.503937; HiState=0.223214; gain.2State=0.503937 |
+This table records model identity only. Parameter values, UI labels, units, enum labels and valid hardware ranges are not asserted by this corrected table.
 
 ### Cross-capture observations
 
-- Both captures contain 14 DSP blocks and the same 611-entry symbol table, but the selected effects and values differ.
-- The second capture adds observed flows not present in the first sample's block table: `Line6Vetta`, `AnalogDelay_Mod`, `L6SineChorus`, `L6DigitalDelay`, `RichChamber2`, `BritGainJ900Dist`, `4x12Green20sLive2x12`, and `4x12Green20sStudio57OffAxis`.
-- `ThreshState` is negative in both captures, while `SyncSelectState` is stored as type 2 (integer) in the second capture. Do not apply one generic 0–1 range or float assumption to all parameters.
-- The two raw captures are different presets and must remain separate evidence fixtures; do not combine their records or provenance manifests.
-
-This second capture extends the observed sample set only. It does not prove that every effect, parameter range, unit, enum label, or firmware variation has been catalogued.
+- Both “Lead the Way” and “Back in Black” captures contain 14 DSP blocks and use the same 611-entry symbol table.
+- The corrected block/model mapping is the same in both captures except FX1: “Lead the Way” uses `FacialFuzz`; “Back in Black” uses `Screamer`.
+- The raw captures are different presets and must remain separate evidence fixtures; do not combine their records or provenance manifests.
+- The two captures extend the observed sample set only. They do not prove that every effect, parameter range, unit, enum label, or firmware variation has been catalogued.

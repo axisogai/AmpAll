@@ -126,7 +126,7 @@ Use additional read-only captures of different active tones to determine which r
 A second complete read-only capture was made from the same AMPLIFi 75 on firmware 2.60 over COM4. The probe again used Librarian `GET_PRESET_FILE` with index `-1`; no saved preset slot was queried.
 
 Capture evidence:
-- Capture local time: 2026-12-03 11:45:28 (COM4)
+- Capture local time: 2026-12-03 11:45:29 (COM4; manifest UTC 2026-12-03T14:45:29.1138467Z)
 - Editor firmware: `0x02600000`
 - Librarian firmware: `0x02600000`
 - Result code: `0`

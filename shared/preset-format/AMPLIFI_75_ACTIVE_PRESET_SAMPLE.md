@@ -138,7 +138,7 @@ Capture evidence:
 - Independent record reconstruction: all 137 offsets, keys and types agree with the generated decoded report
 - 14 DSP blocks and 65 parameter records were observed; the block parameter-count structure passed the independent audit
 
-The preset-name record is key `0000`, type 4, with the NUL-terminated ASCII bytes `Back in Black\\0`. This records the observed bytes and does not establish support for other character encodings.
+The preset-name record is key `0000`, type 4, with the NUL-terminated ASCII bytes `Back in Black\0`. This records the observed bytes and does not establish support for other character encodings.
 
 ### Corrected block and effect identification
 

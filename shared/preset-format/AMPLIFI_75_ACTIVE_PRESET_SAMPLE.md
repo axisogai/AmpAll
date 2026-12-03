@@ -119,3 +119,55 @@ The Air block's `LevelState=0.200719` is distinct from the top-level `TNGAIRRefl
 ## Next validation
 
 Use additional read-only captures of different active tones to determine which record types, block layouts, optional sections, and parameter encodings vary. Do not write presets to hardware until a separate, verified serialization and read-back test plan exists.
+
+
+## Second active-tone sample: “Back in Black” (2026-12-03)
+
+A second complete read-only capture was made from the same AMPLIFi 75 on firmware 2.60 over COM4. The probe again used Librarian `GET_PRESET_FILE` with index `-1`; no saved preset slot was queried.
+
+Capture evidence:
+- Capture local time: 2026-12-03 11:45:28 (COM4)
+- Editor firmware: `0x02600000`
+- Librarian firmware: `0x02600000`
+- Result code: `0`
+- Active preset index: `-1`
+- Raw preset: 1,320 bytes
+- SHA-256: `54E38C67A8BC3680E4C818A3C58450AA1ED05C5B7325051EAD360E3ADDE8EC78`
+- Decoded stream: 137 records; 1,320 bytes consumed; no trailing bytes
+- Symbol table: 15,764 bytes; 611 entries; CRC32 `B68B291E`
+- Independent record reconstruction: all 137 offsets, keys and types agree with the generated decoded report
+- All 14 DSP blocks have a `PARAM_COUNT` matching the observed following parameter records; 65 parameters are declared across those blocks
+
+The same symbol table identity and CRC were observed in the 2026-12-02 and 2026-12-03 captures. The preset content differs; the symbol index is the same device/firmware evidence.
+
+The preset-name record is key `0000`, type 4, with the NUL-terminated ASCII bytes `Back in Black\0`. This records the observed bytes and does not establish support for other character encodings.
+
+### Blocks and parameters observed
+
+The following names and IDs are resolved through the 611-entry symbol index bundled with this capture. Parameter values below are decoded from the original little-endian payloads; they are observations, not validated hardware ranges or UI percentages.
+
+| Block ID / name | Flow ID / model | Parameters |
+|---|---|---|
+| 596 / GuitarProc | 523 / ToneMatchGuitarFlow | FX3MixState=0.61290324; FX4MixState=0.225627; FX1MixState=1; FX2MixState=0.015748; VolumePostState=1; FX1PostState=0; FX2PostState=1; FX3PostState=1; FX4PostState=1; WahEnableState=0; VolumePedalEnableState=1; PostCompEnableState=0; PostEQEnableState=0; FX1EnableState=1; FX2EnableState=0; FX3EnableState=1; FX4EnableState=1; headphoneState=0; ChannelVolumeState=0.527207; GateEnableState=1; CabEnableState=1; StudioModeState=1; FX1MixTypeState=0; FX2MixTypeState=1; FX3MixTypeState=0 |
+| 318 / Gate | 318 / Gate | ThreshState=-70.462402; DecayState=0.454039 |
+| 499 / VolumePedal | 499 / VolumePedal | VolumeState=1; MinVolState=0; MaxVolState=1 |
+| 526 / Wah | 511 / Line6Vetta | PedalState=0.401575 |
+| 527 / FX1 | 196 / AnalogDelay_Mod | TimeState=0.5; FeedbackState=0.5; SpeedState=0.5; DepthState=0.5; SyncSelectState=6 |
+| 529 / FX2 | 169 / L6SineChorus | FreqState=0; DepthState=0.708661; BassState=0.503937; TrebleState=0.787402; SyncSelectState=0 |
+| 531 / FX3 | 198 / L6DigitalDelay | TimeState=0.0338384; FeedbackState=0.270195; BassState=0.5; TrebleState=0.5; SyncSelectState=9 |
+| 533 / FX4 | 311 / RichChamber2 | DecayState=0.235376; PreDelayState=0.0779944; ToneState=0.237465 |
+| 535 / Amp | 105 / BritGainJ900Dist | BassState=0.412256; MidState=0.674095; TrebleState=1; DriveState=0.455432; PresenceState=0.37883 |
+| 536 / Air | 8 / TNGAIRReflections | LevelState=0 |
+| 537 / LiveCab | 368 / 4x12Green20sLive2x12 | no parameter records |
+| 538 / StudioCab | 480 / 4x12Green20sStudio57OffAxis | no parameter records |
+| 539 / PostComp | 381 / SharcPodFixedComp | Thresh/GState=0.669291; GainState=0.11811 |
+| 541 / PostEQ | 384 / ParaGraphic4_band | LowState=0.171429; gainState=0.503937; LMidState=0.0453; gain.1State=0.503937; HMidState=0.344643; GainState=0.503937; HiState=0.223214; gain.2State=0.503937 |
+
+### Cross-capture observations
+
+- Both captures contain 14 DSP blocks and the same 611-entry symbol table, but the selected effects and values differ.
+- The second capture adds observed flows not present in the first sample's block table: `Line6Vetta`, `AnalogDelay_Mod`, `L6SineChorus`, `L6DigitalDelay`, `RichChamber2`, `BritGainJ900Dist`, `4x12Green20sLive2x12`, and `4x12Green20sStudio57OffAxis`.
+- `ThreshState` is negative in both captures, while `SyncSelectState` is stored as type 2 (integer) in the second capture. Do not apply one generic 0–1 range or float assumption to all parameters.
+- The two raw captures are different presets and must remain separate evidence fixtures; do not combine their records or provenance manifests.
+
+This second capture extends the observed sample set only. It does not prove that every effect, parameter range, unit, enum label, or firmware variation has been catalogued.

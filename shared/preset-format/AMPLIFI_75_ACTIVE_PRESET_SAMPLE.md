@@ -119,3 +119,53 @@ The Air block's `LevelState=0.200719` is distinct from the top-level `TNGAIRRefl
 ## Next validation
 
 Use additional read-only captures of different active tones to determine which record types, block layouts, optional sections, and parameter encodings vary. Do not write presets to hardware until a separate, verified serialization and read-back test plan exists.
+
+
+## Second active-tone sample: “Back in Black” (2026-12-03)
+
+A second complete read-only capture was made from the same AMPLIFi 75 on firmware 2.60 over COM4. The probe used Librarian `GET_PRESET_FILE` with index `-1`; no saved preset slot was queried.
+
+Capture evidence:
+- Capture local time: 2026-12-03 11:45:29 (COM4; manifest UTC 2026-12-03T14:45:29.1138467Z)
+- Editor firmware: `0x02600000`
+- Librarian firmware: `0x02600000`
+- Result code: `0`
+- Active preset index: `-1`
+- Raw preset: 1,320 bytes
+- SHA-256: `54E38C67A8BC3680E4C818A3C58450AA1ED05C5B7325051EAD360E3ADDE8EC78`
+- Decoded stream: 137 records; 1,320 bytes consumed; no trailing bytes
+- Symbol table: 15,764 bytes; 611 entries; CRC32 `B68B291E`
+- Independent record reconstruction: all 137 offsets, keys and types agree with the generated decoded report
+- 14 DSP blocks and 65 parameter records were observed; the block parameter-count structure passed the independent audit
+
+The preset-name record is key `0000`, type 4, with the NUL-terminated ASCII bytes `Back in Black\0`. This records the observed bytes and does not establish support for other character encodings.
+
+### Corrected block and effect identification
+
+The following effect/model names are the corrected results of the independent binary/symbol cross-audit. The earlier draft of this section contained incorrect flow-name resolutions; those names and their associated parameter-value table have been removed rather than retained as unverified data.
+
+| Block | Confirmed flow / model |
+|---|---|
+| GuitarProc | ToneMatchGuitarFlow |
+| Gate | Gate |
+| VolumePedal | VolumePedal |
+| Wah | Weeper |
+| FX1 | Screamer |
+| FX2 | JetFlanger |
+| FX3 | TapeEcho |
+| FX4 | DarkHall1 |
+| Amp | Solo100Head |
+| Air | TNGAIRReflections |
+| LiveCab | 4x12BritT75Live2x12 |
+| StudioCab | 4x12BritT75Studio421 |
+| PostComp | SharcPodFixedComp |
+| PostEQ | ParaGraphic4_band |
+
+This table records model identity only. Parameter values, UI labels, units, enum labels and valid hardware ranges are not asserted by this corrected table.
+
+### Cross-capture observations
+
+- Both “Lead the Way” and “Back in Black” captures contain 14 DSP blocks and use the same 611-entry symbol table.
+- The corrected block/model mapping is the same in both captures except FX1: “Lead the Way” uses `FacialFuzz`; “Back in Black” uses `Screamer`.
+- The raw captures are different presets and must remain separate evidence fixtures; do not combine their records or provenance manifests.
+- The two captures extend the observed sample set only. They do not prove that every effect, parameter range, unit, enum label, or firmware variation has been catalogued.

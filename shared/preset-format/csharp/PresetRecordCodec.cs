@@ -84,7 +84,7 @@ namespace AmpAll.PresetFormat
 
         public PresetRecord WithInt32(int value)
         {
-            Ensure(HasInt32, "Only fixed-width Int32 records can be edited this way.");
+            Ensure(IsInteger, "Only type-2 Integer records can be edited with WithInt32.");
             return new PresetRecord(Key, Type, BitConverter.GetBytes(value), Offset, EncodedLength) { SymbolName = this.SymbolName };
         }
 
@@ -182,6 +182,7 @@ namespace AmpAll.PresetFormat
         private readonly List<PresetRecord> _records;
         private readonly byte[] _trailingBytes;
         private readonly IList<string>? _symbolNames;
+        private readonly IDictionary<int, string> _uniqueSymbolNames;
 
         public IList<PresetRecord> Records { get { return _records.AsReadOnly(); } }
         public IList<PresetBlock> Blocks { get { return BuildBlockViews(); } }
@@ -189,21 +190,243 @@ namespace AmpAll.PresetFormat
         public byte[] OriginalBytes { get { return (byte[])_originalBytes.Clone(); } }
         public byte[] TrailingBytes { get { return (byte[])_trailingBytes.Clone(); } }
         public bool IsComplete { get; private set; }
+        public int PresetNameRecordIndex { get; private set; }
+        public IList<string> StructureIssues { get; private set; }
+        public IList<string> SymbolResolutionIssues { get; private set; }
+        public bool IsStructurallyValid { get { return StructureIssues.Count == 0; } }
+        public bool ProvenanceRequired { get; private set; }
+        public bool ProvenanceVerified { get; private set; }
+        public IList<string> ProvenanceIssues { get; private set; }
+        public bool CanEdit { get { return IsComplete && IsStructurallyValid && (!ProvenanceRequired || ProvenanceVerified); } }
         public int ParsedLength { get; private set; }
 
-        private PresetDocument(byte[] original, List<PresetRecord> records, byte[] trailing, bool complete, int parsedLength, IList<string>? symbolNames)
+        private PresetDocument(byte[] original, List<PresetRecord> records, byte[] trailing, bool complete, int parsedLength, IList<string>? symbolNames,
+            bool provenanceRequired = false, bool provenanceVerified = true, IList<string>? provenanceIssues = null)
         {
             _originalBytes = (byte[])original.Clone();
             _records = records;
             _trailingBytes = (byte[])trailing.Clone();
             _symbolNames = symbolNames == null ? null : new List<string>(symbolNames).AsReadOnly();
+            _uniqueSymbolNames = BuildUniqueSymbolMap(_symbolNames);
+            SymbolResolutionIssues = BuildSymbolResolutionIssues(records, _symbolNames, _uniqueSymbolNames);
             IsComplete = complete;
+            PresetNameRecordIndex = FindPresetNameRecordIndex(records);
+            StructureIssues = ValidateStructure(records);
+            ProvenanceRequired = provenanceRequired;
+            ProvenanceVerified = provenanceVerified;
+            ProvenanceIssues = provenanceIssues == null ? new List<string>().AsReadOnly() : new List<string>(provenanceIssues).AsReadOnly();
             ParsedLength = parsedLength;
+        }
+
+        // The confirmed sample identifies the display name as SYM:Gain in the
+        // preset-info (PS) section. Do not guess from the first arbitrary string.
+        private static int FindPresetNameRecordIndex(IList<PresetRecord> records)
+        {
+            int section = 0;
+            int candidate = -1;
+            for (int i = 0; i < records.Count; i++)
+            {
+                PresetRecord current = records[i];
+                if (current.Key == Int32.MinValue)
+                {
+                    section = current.IsInteger ? current.Int32Value : 0;
+                    continue;
+                }
+                if (current.Key == Int32.MinValue + 2)
+                {
+                    section = 0;
+                    continue;
+                }
+                if (section == 2 && current.Key >= 0 && current.HasText &&
+                    String.Equals(current.SymbolName, "Gain", StringComparison.Ordinal))
+                {
+                    if (candidate >= 0) return -1;
+                    candidate = i;
+                }
+            }
+            return candidate;
+        }
+
+        // Validate only structural contracts supported by the captured AMPLIFi
+        // sample/documentation. Unknown parameter semantics remain loss-preserved.
+        private static IList<string> ValidateStructure(IList<PresetRecord> records)
+        {
+            var issues = new List<string>();
+            int section = 0;
+            int activeBlockIndex = -1;
+            bool countSeen = false;
+            int declaredParameterCount = -1;
+            int parameterCount = 0;
+
+            Action finishBlock = () =>
+            {
+                if (activeBlockIndex >= 0 && countSeen && declaredParameterCount >= 0 &&
+                    declaredParameterCount != parameterCount)
+                {
+                    issues.Add("DSP block at record " + activeBlockIndex.ToString(CultureInfo.InvariantCulture) +
+                        " declares " + declaredParameterCount.ToString(CultureInfo.InvariantCulture) +
+                        " parameters, but " + parameterCount.ToString(CultureInfo.InvariantCulture) + " were found.");
+                }
+                activeBlockIndex = -1;
+                countSeen = false;
+                declaredParameterCount = -1;
+                parameterCount = 0;
+            };
+
+            for (int i = 0; i < records.Count; i++)
+            {
+                PresetRecord current = records[i];
+                if (current.Key == Int32.MinValue)
+                {
+                    if (!current.IsInteger)
+                    {
+                        finishBlock();
+                        issues.Add("SECTION at record " + i.ToString(CultureInfo.InvariantCulture) + " must use type 2 (Int32).");
+                        section = 0;
+                    }
+                    else
+                    {
+                        int nextSection = current.Int32Value;
+                        if (nextSection != 1 || section != 1) finishBlock();
+                        section = nextSection;
+                    }
+                    continue;
+                }
+
+                if (current.Key == Int32.MinValue + 2)
+                {
+                    finishBlock();
+                    if (current.Type != 0)
+                        issues.Add("SECTION_END at record " + i.ToString(CultureInfo.InvariantCulture) + " must use type 0.");
+                    section = 0;
+                    continue;
+                }
+
+                if (current.Key == Int32.MinValue + 3)
+                {
+                    if (section == 1)
+                    {
+                        finishBlock();
+                        activeBlockIndex = i;
+                        if (!current.IsEnum)
+                            issues.Add("BLOCK at record " + i.ToString(CultureInfo.InvariantCulture) + " must use type 7 (symbol ID).");
+                    }
+                    continue;
+                }
+
+                if (current.Key == Int32.MinValue + 5)
+                {
+                    if (section == 1 && activeBlockIndex >= 0 && !current.IsEnum)
+                        issues.Add("FLOW at record " + i.ToString(CultureInfo.InvariantCulture) + " must use type 7 (symbol ID).");
+                    continue;
+                }
+
+                if (current.Key == Int32.MinValue + 6)
+                {
+                    if (section == 1)
+                    {
+                        if (activeBlockIndex < 0)
+                        {
+                            issues.Add("PARAM_COUNT at record " + i.ToString(CultureInfo.InvariantCulture) + " is outside a DSP block.");
+                        }
+                        else if (countSeen)
+                        {
+                            issues.Add("DSP block at record " + activeBlockIndex.ToString(CultureInfo.InvariantCulture) + " contains more than one PARAM_COUNT.");
+                        }
+                        else
+                        {
+                            countSeen = true;
+                            if (!current.IsInteger)
+                                issues.Add("PARAM_COUNT at record " + i.ToString(CultureInfo.InvariantCulture) + " must use type 2 (Int32).");
+                            else if (current.Int32Value < 0)
+                                issues.Add("PARAM_COUNT at record " + i.ToString(CultureInfo.InvariantCulture) + " cannot be negative.");
+                            else
+                                declaredParameterCount = current.Int32Value;
+                            if (parameterCount != 0)
+                                issues.Add("PARAM_COUNT at record " + i.ToString(CultureInfo.InvariantCulture) + " appears after parameter records.");
+                        }
+                    }
+                    continue;
+                }
+
+                if (section == 1 && activeBlockIndex >= 0 && current.Key >= 0)
+                    parameterCount++;
+            }
+
+            finishBlock();
+            return issues.AsReadOnly();
+        }
+
+        private static IDictionary<int, string> BuildUniqueSymbolMap(IList<string>? symbolNames)
+        {
+            var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+            if (symbolNames != null)
+            {
+                for (int i = 0; i < symbolNames.Count; i++)
+                {
+                    string name = symbolNames[i];
+                    if (String.IsNullOrEmpty(name)) continue;
+                    int count;
+                    counts[name] = counts.TryGetValue(name, out count) ? count + 1 : 1;
+                }
+            }
+            var unique = new Dictionary<int, string>();
+            if (symbolNames != null)
+            {
+                for (int i = 0; i < symbolNames.Count; i++)
+                {
+                    string name = symbolNames[i];
+                    int count;
+                    if (!String.IsNullOrEmpty(name) && counts.TryGetValue(name, out count) && count == 1)
+                        unique.Add(i, name);
+                }
+            }
+            return unique;
+        }
+
+        private static IList<string> BuildSymbolResolutionIssues(IList<PresetRecord> records,
+            IList<string>? symbolNames, IDictionary<int, string> uniqueSymbols)
+        {
+            var issues = new List<string>();
+            if (symbolNames == null)
+                issues.Add("No symbol index was supplied; symbol IDs remain unresolved.");
+            else
+            {
+                var seen = new HashSet<string>(StringComparer.Ordinal);
+                var reportedDuplicates = new HashSet<string>(StringComparer.Ordinal);
+                for (int i = 0; i < symbolNames.Count; i++)
+                {
+                    string name = symbolNames[i];
+                    if (String.IsNullOrEmpty(name))
+                        issues.Add("Symbol index entry " + i.ToString(CultureInfo.InvariantCulture) + " has an empty name.");
+                    else if (!seen.Add(name) && reportedDuplicates.Add(name))
+                        issues.Add("Symbol name '" + name + "' occurs more than once; all IDs for this name remain unresolved.");
+                }
+                var unresolved = records.Where(r => r.Key >= 0 && !uniqueSymbols.ContainsKey(r.Key))
+                    .Select(r => r.Key).Distinct().OrderBy(k => k);
+                foreach (int key in unresolved)
+                    issues.Add("Preset uses symbol ID " + key.ToString(CultureInfo.InvariantCulture) +
+                        " with no unique non-empty name in the supplied index.");
+            }
+            return issues.AsReadOnly();
         }
 
         public static PresetDocument Parse(byte[] bytes, IList<string>? symbolNames)
         {
+            return ParseCore(bytes, symbolNames).WithProvenanceVerification(false,
+                "A leitura direta do parser não comprova a origem conjunta do preset e do índice. Use PresetFileStore.Load para verificar o manifesto da captura.");
+        }
+
+        // Synthetic parser fixtures use this internal path; application file loading must use PresetFileStore.Load.
+        internal static PresetDocument ParseForTesting(byte[] bytes, IList<string>? symbolNames)
+        {
+            return ParseCore(bytes, symbolNames);
+        }
+
+        private static PresetDocument ParseCore(byte[] bytes, IList<string>? symbolNames)
+        {
             if (bytes == null) throw new ArgumentNullException("bytes");
+            var uniqueSymbols = BuildUniqueSymbolMap(symbolNames);
             var records = new List<PresetRecord>();
             int offset = 0;
             bool complete = true;
@@ -236,7 +459,8 @@ namespace AmpAll.PresetFormat
                 offset += payloadLength;
 
                 var record = new PresetRecord(key, type, payload, start, offset - start);
-                if (key >= 0 && symbolNames != null && key < symbolNames.Count) record.SymbolName = symbolNames[key];
+                string resolvedName;
+                if (key >= 0 && uniqueSymbols.TryGetValue(key, out resolvedName)) record.SymbolName = resolvedName;
                 records.Add(record);
             }
 
@@ -296,12 +520,25 @@ namespace AmpAll.PresetFormat
 
         private string? ResolveMarkerName(int id)
         {
-            return id >= 0 && _symbolNames != null && id < _symbolNames.Count ? _symbolNames[id] : null;
+            string name;
+            return id >= 0 && _uniqueSymbolNames.TryGetValue(id, out name) ? name : null;
         }
 
         public PresetDocument ReplaceRecord(int index, PresetRecord replacement)
         {
             if (replacement == null) throw new ArgumentNullException("replacement");
+            if (!CanEdit)
+                throw new InvalidOperationException(!IsComplete
+                    ? "Incomplete preset documents are read-only and cannot be modified."
+                    : !IsStructurallyValid
+                        ? "Structurally inconsistent preset documents are read-only and cannot be modified."
+                        : "Capture provenance is unverified; preset and symbol index are read-only and cannot be modified.");
+            if (index < 0 || index >= _records.Count) throw new ArgumentOutOfRangeException("index");
+            PresetRecord current = _records[index];
+            if (replacement.Key != current.Key || replacement.Type != current.Type)
+                throw new InvalidOperationException("A replacement record must preserve the original key and type.");
+            if (current.HasText && index != PresetNameRecordIndex)
+                throw new InvalidOperationException("Only the uniquely identified SYM:Gain text record in the PS section may be edited.");
             var copy = new List<PresetRecord>(_records);
             copy[index] = replacement;
 
@@ -315,7 +552,11 @@ namespace AmpAll.PresetFormat
                 offset = checked(offset + encoded.Length);
             }
 
-            return new PresetDocument(_originalBytes, copy, _trailingBytes, IsComplete, offset, _symbolNames);
+            var updated = new PresetDocument(_originalBytes, copy, _trailingBytes, IsComplete, offset, _symbolNames,
+                ProvenanceRequired, ProvenanceVerified, ProvenanceIssues);
+            if (!updated.IsStructurallyValid)
+                throw new InvalidOperationException("The edit would produce a structurally inconsistent preset document.");
+            return updated;
         }
 
         /// <summary>Returns original bytes exactly when no edits occurred; after edits, re-encodes parsed records and appends untouched tail.</summary>
@@ -351,7 +592,7 @@ namespace AmpAll.PresetFormat
 
         public string Name
         {
-            get { var first = _records.FirstOrDefault(x => x.HasText); return first == null ? String.Empty : first.TextValue; }
+            get { return PresetNameRecordIndex < 0 ? String.Empty : _records[PresetNameRecordIndex].TextValue; }
         }
 
         public IEnumerable<PresetRecord> FindSymbol(string exactName)
@@ -361,16 +602,34 @@ namespace AmpAll.PresetFormat
 
         public PresetDocument WithName(string value)
         {
-            int index = _records.FindIndex(r => r.HasText);
-            if (index < 0) throw new InvalidOperationException("Preset-info section has no text name record.");
+            int index = PresetNameRecordIndex;
+            if (index < 0)
+                throw new InvalidOperationException("A unique SYM:Gain text record in the preset-info (PS) section was not identified; renaming is blocked.");
             return ReplaceRecord(index, _records[index].WithText(value));
+        }
+
+        /// <summary>
+        /// Applies file-origin provenance to a parsed document. Unverified files remain
+        /// inspectable but cannot be edited or saved through model-level APIs.
+        /// </summary>
+        internal PresetDocument WithProvenanceVerification(bool verified, string issue)
+        {
+            var issues = verified ? new List<string>() : new List<string> {
+                String.IsNullOrWhiteSpace(issue) ? "Capture provenance could not be verified." : issue
+            };
+            return new PresetDocument(_originalBytes, new List<PresetRecord>(_records), _trailingBytes,
+                IsComplete, ParsedLength, _symbolNames, true, verified, issues);
         }
 
         public PresetRecord? FindParameter(string blockName, string parameterName)
         {
-            var block = Blocks.FirstOrDefault(b => String.Equals(b.BlockName, blockName, StringComparison.Ordinal));
-            return block == null ? null : block.Parameters.FirstOrDefault(p =>
-                String.Equals(p.SymbolName, parameterName, StringComparison.Ordinal));
+            var matchingBlocks = Blocks.Where(b =>
+                String.Equals(b.BlockName, blockName, StringComparison.Ordinal)).Take(2).ToList();
+            if (matchingBlocks.Count != 1) return null;
+
+            var matchingParameters = matchingBlocks[0].Parameters.Where(p =>
+                String.Equals(p.SymbolName, parameterName, StringComparison.Ordinal)).Take(2).ToList();
+            return matchingParameters.Count == 1 ? matchingParameters[0] : null;
         }
     }
 
@@ -396,6 +655,9 @@ namespace AmpAll.PresetFormat
                 }
             }
             if (map.Count == 0) throw new FormatException("Symbol index is empty.");
+            foreach (var entry in map)
+                if (String.IsNullOrEmpty(entry.Value))
+                    throw new FormatException("Symbol index entry " + entry.Key.ToString(CultureInfo.InvariantCulture) + " has an empty name.");
             for (int i = 0; i < map.Count; i++) if (!map.ContainsKey(i)) throw new FormatException("Symbol index is not contiguous at ID " + i);
             return map.Values.ToList().AsReadOnly();
         }

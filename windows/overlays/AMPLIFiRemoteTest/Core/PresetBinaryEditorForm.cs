@@ -31,6 +31,7 @@ namespace AMPLIFiRemoteTest
         };
         private readonly Label _status = new Label { AutoSize = false, Dock = DockStyle.Top, Height = 24, TextAlign = System.Drawing.ContentAlignment.MiddleLeft };
         private readonly Label _diagnostics = new Label { AutoSize = false, Dock = DockStyle.Fill, TextAlign = System.Drawing.ContentAlignment.MiddleLeft };
+        private readonly ToolTip _toolTip = new ToolTip();
         private PresetDocument _document = null!;
         private string _sourcePath = String.Empty;
         private bool _loading;
@@ -95,10 +96,10 @@ namespace AMPLIFiRemoteTest
         {
             _document = PresetFileStore.Load(presetPath, symbolIndexPath);
             _sourcePath = presetPath;
-            _canEdit = _document.IsComplete;
+            _canEdit = _document.CanEdit;
             _loading = true;
             _name.Text = _document.Name;
-            _name.ReadOnly = !_canEdit;
+            _name.ReadOnly = !_canEdit || _document.PresetNameRecordIndex < 0;
             _loading = false;
             _saveButton.Enabled = _canEdit;
             PopulateGrid();
@@ -107,12 +108,30 @@ namespace AMPLIFiRemoteTest
             _diagnostics.Text = String.Format(CultureInfo.InvariantCulture,
                 "Registros: {0} | Analisado: {1}/{2} bytes | Restantes: {3} [{4}] | Blocos: {5} | {6}",
                 _document.Records.Count, _document.ParsedLength, _document.OriginalBytes.Length, tail.Length, tailHex,
-                _document.Blocks.Count, _canEdit ? "EDIÇÃO LOCAL HABILITADA" : "SOMENTE LEITURA: estrutura incompleta; edição e salvamento bloqueados.");
+                _document.Blocks.Count, _canEdit ? "EDIÇÃO LOCAL HABILITADA" :
+                    !_document.IsComplete ? "SOMENTE LEITURA: arquivo incompleto; edição e salvamento bloqueados." :
+                    !_document.IsStructurallyValid ? "SOMENTE LEITURA: estrutura inconsistente; edição e salvamento bloqueados." :
+                    "SOMENTE LEITURA: proveniência da captura não verificada; edição e salvamento bloqueados.");
+            if (_document.StructureIssues.Count > 0)
+                _diagnostics.Text += " | " + String.Join(" ", _document.StructureIssues);
+            if (_document.ProvenanceRequired && !_document.ProvenanceVerified)
+                _diagnostics.Text += " | PROVENIÊNCIA NÃO VERIFICADA: " + String.Join(" ", _document.ProvenanceIssues);
+            else if (_document.ProvenanceVerified)
+                _diagnostics.Text += " | Proveniência da captura verificada (manifesto + SHA-256 + CRC32 + firmware).";
+            if (_document.PresetNameRecordIndex < 0)
+                _diagnostics.Text += " | Nome não identificado com segurança (SYM:Gain na seção PS); renomeação bloqueada.";
+            if (_document.SymbolResolutionIssues.Count > 0)
+                _diagnostics.Text += String.Format(CultureInfo.InvariantCulture,
+                    " | Símbolos: {0} aviso(s); IDs sem nome único são exibidos como SYM #, BLOCK # ou FLOW #.",
+                    _document.SymbolResolutionIssues.Count);
             _status.Text = "Preset: " + Path.GetFileName(presetPath) + " | Índice: " + Path.GetFileName(symbolIndexPath);
-            var pathTip = new ToolTip();
-            pathTip.SetToolTip(_status, "Arquivo: " + Path.GetFullPath(presetPath) + Environment.NewLine + "Índice: " + Path.GetFullPath(symbolIndexPath));
+            _toolTip.SetToolTip(_status, "Arquivo: " + Path.GetFullPath(presetPath) + Environment.NewLine + "Índice: " + Path.GetFullPath(symbolIndexPath));
+            if (_document.SymbolResolutionIssues.Count > 0)
+                _toolTip.SetToolTip(_diagnostics, "Diagnósticos de resolução de símbolos:" + Environment.NewLine +
+                    String.Join(Environment.NewLine, _document.SymbolResolutionIssues));
             if (!_canEdit)
-                MessageBox.Show(this, _status.Text + "\n\nO conteúdo reconhecido permanece visível, mas não será alterado.",
+                MessageBox.Show(this, _status.Text + "\n\n" + String.Join("\n", _document.ProvenanceIssues) +
+                    "\n\nO conteúdo reconhecido permanece visível, mas edição e salvamento estão bloqueados.",
                     "Diagnóstico de leitura — AmpAll", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
 
@@ -120,9 +139,7 @@ namespace AMPLIFiRemoteTest
         {
             _grid.Rows.Clear();
             var blocks = _document.Blocks;
-            int presetNameRecord = -1;
-            for (int n = 0; n < _document.Records.Count; n++)
-                if (_document.Records[n].HasText) { presetNameRecord = n; break; }
+            int presetNameRecord = _document.PresetNameRecordIndex;
 
             for (int i = 0; i < _document.Records.Count; i++)
             {
@@ -134,7 +151,16 @@ namespace AMPLIFiRemoteTest
                 string parameter = record.SymbolName ?? ("SYM #" + record.Key.ToString(CultureInfo.InvariantCulture));
                 string value = FormatValue(record);
                 int row = _grid.Rows.Add(i, blockName, flowName, parameter, record.Type.ToString(CultureInfo.InvariantCulture), value);
-                _grid.Rows[row].Cells["Value"].ReadOnly = !_canEdit || !(record.IsBoolean || record.IsInteger || record.HasSingle || record.IsEnum || record.HasText);
+                _grid.Rows[row].Cells["Value"].ReadOnly = !_canEdit || !(record.IsBoolean || record.IsInteger || record.HasSingle || record.IsEnum);
+                if (record.SymbolName == null)
+                    _grid.Rows[row].Cells["Parameter"].ToolTipText =
+                        "Nome de símbolo não resolvido de forma única. ID bruto: " + record.Key.ToString(CultureInfo.InvariantCulture) + ".";
+                if (owner != null && owner.BlockName == null)
+                    _grid.Rows[row].Cells["Block"].ToolTipText =
+                        "Nome do bloco não resolvido. ID bruto: " + owner.BlockSymbolId.ToString(CultureInfo.InvariantCulture) + ".";
+                if (owner != null && owner.FlowSymbolId >= 0 && owner.FlowName == null)
+                    _grid.Rows[row].Cells["Flow"].ToolTipText =
+                        "Nome do flow não resolvido. ID bruto: " + owner.FlowSymbolId.ToString(CultureInfo.InvariantCulture) + ".";
                 if (_grid.Rows[row].Cells["Value"].ReadOnly)
                     _grid.Rows[row].Cells["Value"].ToolTipText = "Tipo ainda não suportado para edição; conteúdo bruto será preservado.";
             }
@@ -184,10 +210,6 @@ namespace AMPLIFiRemoteTest
                     if (!Single.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out number) || Single.IsNaN(number) || Single.IsInfinity(number))
                         throw new FormatException("Informe um número decimal válido (use ponto como separador).");
                     replacement = original.WithSingle(number);
-                }
-                else if (original.HasText)
-                {
-                    replacement = original.WithText(value);
                 }
                 else return;
 
@@ -251,7 +273,7 @@ namespace AMPLIFiRemoteTest
         {
             if (!_canEdit)
             {
-                MessageBox.Show(this, "Salvamento bloqueado: o arquivo não foi completamente analisado. Consulte o diagnóstico de leitura.",
+                MessageBox.Show(this, "Salvamento bloqueado. O arquivo precisa estar completo, estruturalmente válido e ter a proveniência da captura verificada. Consulte o diagnóstico de leitura.",
                     "Somente leitura", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
@@ -348,9 +370,16 @@ namespace AMPLIFiRemoteTest
                 if (parameters.Count != ReadInt(profile, "ParameterCount"))
                     throw new FormatException("ParameterCount inválido em " + block + "/" + effect + ".");
                 string observed = ReadStringList(profile, "ObservedIn");
-                PresetBlock? activeBlock = document == null ? null : document.Blocks.FirstOrDefault(b =>
-                    String.Equals(b.BlockName, block, StringComparison.Ordinal) &&
-                    String.Equals(b.FlowName, effect, StringComparison.Ordinal));
+                PresetBlock? activeBlock = null;
+                bool ambiguousBlock = false;
+                if (document != null)
+                {
+                    var matchingBlocks = document.Blocks.Where(b =>
+                        String.Equals(b.BlockName, block, StringComparison.Ordinal) &&
+                        String.Equals(b.FlowName, effect, StringComparison.Ordinal)).Take(2).ToList();
+                    if (matchingBlocks.Count == 1) activeBlock = matchingBlocks[0];
+                    else if (matchingBlocks.Count > 1) ambiguousBlock = true;
+                }
 
                 foreach (object rawParameter in parameters)
                 {
@@ -359,12 +388,17 @@ namespace AMPLIFiRemoteTest
                     int key = ReadInt(parameter, "Key");
                     int type = ReadInt(parameter, "Type");
                     string symbol = ReadString(parameter, "SymbolName");
-                    bool found = activeBlock != null && activeBlock.Parameters.Any(p =>
+                    int matchCount = activeBlock == null ? 0 : activeBlock.Parameters.Count(p =>
                         p.Key == key && p.Type == type &&
                         String.Equals(p.SymbolName, symbol, StringComparison.Ordinal));
-                    int row = form._grid.Rows.Add(block, effect, symbol, key, type, observed,
-                        activeBlock == null ? "Perfil não está no preset aberto" : (found ? "Encontrado" : "Não encontrado (chave/tipo/nome)"));
-                    if (activeBlock != null && found)
+                    bool found = matchCount == 1;
+                    string matchStatus = ambiguousBlock
+                        ? "Bloco/modelo duplicado no preset (comparação ambígua)"
+                        : activeBlock == null ? "Perfil não está no preset aberto"
+                        : matchCount > 1 ? "Parâmetro duplicado no preset (comparação ambígua)"
+                        : found ? "Encontrado" : "Não encontrado (chave/tipo/nome)";
+                    int row = form._grid.Rows.Add(block, effect, symbol, key, type, observed, matchStatus);
+                    if (found)
                         form._grid.Rows[row].DefaultCellStyle.ForeColor = System.Drawing.Color.DarkGreen;
                     total++;
                 }

@@ -129,6 +129,22 @@ jobs:
 
           $mainForm = Join-Path $sourceRoot "MainForm.cs"
           $main = Get-Content -LiteralPath $mainForm -Raw
+          $serialReplacements = @(
+            @{
+              Old = '            _serial.WriteTimeout = 500;'
+              New = '            _serial.WriteTimeout = 1000;' + "`r`n" + '            _serial.DtrEnable = false;' + "`r`n" + '            _serial.RtsEnable = false;'
+            },
+            @{
+              Old = '[SPP] Início explícito da sequência original: IAP x OK, espera, IAP x START, espera e RobustSerial.'
+              New = '[SPP] Sequência passiva: IAP x STOP, pausa, IAP x OK, pausa, IAP x START, pausa e RobustSerial.'
+            }
+          )
+          foreach ($item in $serialReplacements) {
+            if (-not $main.Contains($item.Old)) { throw "SPP serial integration anchor missing: $($item.Old)" }
+            $main = $main.Replace($item.Old, $item.New)
+          }
+          Set-Content -LiteralPath $mainForm -Value $main -Encoding UTF8
+          $main = Get-Content -LiteralPath $mainForm -Raw
           $replacements = @(
             @{
               Old = '    private readonly Button _openPreset = new() { Text = "Abrir preset .l6p", AutoSize = true };'
@@ -156,6 +172,15 @@ jobs:
 
           # Validate the final, post-overlay MainForm wiring before compilation.
           $main = Get-Content -LiteralPath $mainForm -Raw
+          foreach ($required in @(
+            '_serial.WriteTimeout = 1000;',
+            '_serial.DtrEnable = false;',
+            '_serial.RtsEnable = false;',
+            'IAP x STOP, pausa, IAP x OK, pausa, IAP x START'
+          )) {
+            if (-not $main.Contains($required)) { throw "SPP transport regression: missing $required" }
+            Write-Host "PASS: SPP transport setting $required"
+          }
           $checks = @(
             @{ Name = "binary button declaration"; Pattern = 'Text = "Editor preset binário"' },
             @{ Name = "binary button added to layout"; Pattern = 'top\.Controls\.Add\(_openBinaryPreset\);' },

@@ -9,9 +9,9 @@ namespace AMPLIFiRemoteTest.Core;
 /// </summary>
 public sealed class SppSessionStateMachine
 {
-    private enum Stage { SendIapOk, WaitBeforeStart, WaitBeforeRobust, Connected, Stopped }
+    private enum Stage { SendIapStop, WaitBeforeOk, WaitBeforeStart, WaitBeforeRobust, Connected, Stopped }
 
-    private Stage _stage = Stage.SendIapOk;
+    private Stage _stage = Stage.SendIapStop;
     private int _ticksRemaining;
     private bool _synced;
     private byte _txSequence;
@@ -29,16 +29,25 @@ public sealed class SppSessionStateMachine
     {
         switch (_stage)
         {
-            case Stage.SendIapOk:
-                _stage = Stage.WaitBeforeStart;
-                _ticksRemaining = 5;
-                return Encoding.ASCII.GetBytes("IAP x OK");
+            case Stage.SendIapStop:
+                _stage = Stage.WaitBeforeOk;
+                _ticksRemaining = 3; // 3 x 200 ms, approximating the proven 500 ms pause.
+                return Encoding.ASCII.GetBytes("IAP x STOP");
+
+            case Stage.WaitBeforeOk:
+                if (--_ticksRemaining <= 0)
+                {
+                    _stage = Stage.WaitBeforeStart;
+                    _ticksRemaining = 2; // 2 x 200 ms, approximating the proven 300 ms pause.
+                    return Encoding.ASCII.GetBytes("IAP x OK");
+                }
+                return null;
 
             case Stage.WaitBeforeStart:
                 if (--_ticksRemaining <= 0)
                 {
                     _stage = Stage.WaitBeforeRobust;
-                    _ticksRemaining = 5;
+                    _ticksRemaining = 3; // 3 x 200 ms, matching the proven 600 ms pause.
                     return Encoding.ASCII.GetBytes("IAP x START");
                 }
                 return null;
@@ -61,9 +70,9 @@ public sealed class SppSessionStateMachine
 
     /// <summary>
     /// Before synchronization, track the peer's current receive sequence. The peer's
-    /// cumulative ACK is our next TX sequence, as in Android syncToPeer().
-    /// Afterwards, consume only the next in-order payload frame. Payloads remain
-    /// intentionally unprocessed in this passive diagnostic build.
+    /// cumulative ACK is our next TX sequence, as in Android syncToPeer(). Afterwards,
+    /// consume only the next in-order payload frame. Payloads remain intentionally
+    /// unprocessed in this passive diagnostic build.
     /// </summary>
     public void ObserveFrame(RobustSerialFrame frame)
     {

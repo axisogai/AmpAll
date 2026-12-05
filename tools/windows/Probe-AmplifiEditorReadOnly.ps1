@@ -180,8 +180,8 @@ function Process-BspFrame([byte[]]$Frame) {
     $inOrder = ($Service.LastRxCtr -lt 0) -or ($ctr -eq (($Service.LastRxCtr + 1) -band 0xFF))
     if (-not $inOrder) {
         # Match the independently tested Android stream rule: duplicates are harmless;
-        # three consecutive segments arriving ahead of the expected counter break only
-        # this service, because the byte stream cannot be safely resynchronised.
+        # three distinct ahead-of-order sequence counters break only this service,
+        # because the byte stream cannot be safely resynchronised.
         $ahead = ($ctr - $Service.LastRxCtr) -band 0xFF
         if ($ahead -ge 2 -and $ahead -le 127) {
             # Track every distinct ahead-of-order counter until the stream advances.
@@ -192,7 +192,7 @@ function Process-BspFrame([byte[]]$Frame) {
             if ($Service.GapRun -ge 3) {
                 $Service.Broken = $true
                 $Service.RecordBuffer.Clear()
-                Write-Host "[STREAM ERROR] $($Service.Name): três segmentos consecutivos fora de ordem; serviço interrompido."
+                Write-Host "[STREAM ERROR] $($Service.Name): três contadores distintos fora de ordem; serviço interrompido."
             }
         }
         return

@@ -365,6 +365,31 @@ function Send-ServiceBytes($Service, [byte[]]$Data) {
     if ($null -eq $Service -or -not $Service.Connected -or $Service.Broken) {
         throw 'Serviço BSP desconectado/quebrado; payload de aplicação não transmitido.'
     }
+    if ($null -eq $Data -or $Data.Length -eq 0) {
+        throw 'Payload de aplicação vazio/inválido; transmissão bloqueada.'
+    }
+
+    # Enforce the command allowlist at the transport boundary as well as in
+    # Send-Command, so no future direct caller can bypass read-only policy.
+    $isLibrarianHello = ($Service.Name -eq 'Librarian' -and
+        $Data.Length -eq 4 -and (Get-Hex $Data) -eq '01000000')
+    if (-not $isLibrarianHello) {
+        if ($Data.Length -lt 8) {
+            throw 'Registro de aplicação incompleto; transmissão bloqueada.'
+        }
+        $commandId = [BitConverter]::ToInt32($Data, 0)
+        $argumentLength = [BitConverter]::ToUInt32($Data, 4)
+        if ($argumentLength -gt 600000 -or $Data.Length -ne (8L + [long]$argumentLength)) {
+            throw 'Comprimento do registro de aplicação inválido; transmissão bloqueada.'
+        }
+        $arguments = [byte[]]@()
+        if ($argumentLength -gt 0) {
+            $arguments = New-Object byte[] ([int]$argumentLength)
+            [Array]::Copy($Data, 8, $arguments, 0, [int]$argumentLength)
+        }
+        Assert-ReadOnlyCommand $Service $commandId $arguments
+    }
+
     $offset = 0
     $deadline = $script:Clock.ElapsedMilliseconds + 5000
     while ($offset -lt $Data.Length) {
@@ -874,6 +899,26 @@ if ($SelfTest) {
         if ($accepted -ne $case.Allow) { throw "Read-only command policy self-test falhou: $($case.Name)" }
     }
     Write-Host '[SELFTEST] Política de comandos somente leitura: permitidos validados; escrita e slots salvos bloqueados.'
+
+    # Exercise the transport-boundary guard directly. The service is synthetic,
+    # and the blocked record must throw before any serial/RSMC send is attempted.
+    $transportGuardService = New-ServiceState 'Librarian' 0x03EF 0x2003
+    $transportGuardService.Connected = $true
+    $transportGuardService.PeerEdge = 4096
+    $blockedRawCommand = Build-CommandRecord 0x0C ([byte[]]@())
+    $rawWriteRejected = $false
+    try { Send-ServiceBytes $transportGuardService $blockedRawCommand } catch { $rawWriteRejected = $true }
+    if (-not $rawWriteRejected -or $transportGuardService.TxSent -ne 0) {
+        throw 'Transport boundary allowed a raw write command or consumed stream credit.'
+    }
+    $malformedRawCommand = [byte[]](1,0,0,0,4,0,0,0,1)
+    $malformedRejected = $false
+    try { Send-ServiceBytes $transportGuardService $malformedRawCommand } catch { $malformedRejected = $true }
+    if (-not $malformedRejected -or $transportGuardService.TxSent -ne 0) {
+        throw 'Transport boundary accepted a malformed application record.'
+    }
+    Write-Host '[SELFTEST] Limite inferior do transporte bloqueia comandos de escrita e registros malformados antes do envio.'
+
     if ($liveVector -ne '0B00000004000000FFFFFFFF') { throw "GET_PRESET_FILE(-1) vector falhou: $liveVector" }
 
     # Three distinct ahead-of-order BSP sequence numbers break only their own service.

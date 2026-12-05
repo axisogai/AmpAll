@@ -177,7 +177,7 @@ jobs:
 
           # Validate the final, post-overlay MainForm wiring before compilation.
           $main = Get-Content -LiteralPath $mainForm -Raw
-          foreach ($required in @('Capturar timbre ativo (-1)', 'RunReadOnlyProbe()', 'Probe-AmplifiEditorReadOnly.ps1', 'GET_PRESET_FILE índice -1', 'RedirectStandardOutput = true', 'ReferenceEquals(_probeProcess, process)')) {
+          foreach ($required in @('Capturar timbre ativo (-1)', 'RunReadOnlyProbe()', 'Probe-AmplifiEditorReadOnly.ps1', 'GET_PRESET_FILE index -1', 'RedirectStandardOutput = true', 'ReferenceEquals(_probeProcess, process)')) {
             if (-not $main.Contains($required)) { throw "Read-only probe launcher regression: missing $required" }
             Write-Host "PASS: read-only probe launcher $required"
           }

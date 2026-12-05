@@ -430,6 +430,9 @@ class StreamLayerTest {
 
         assertTrue("only the fixed Librarian hello is a permitted raw payload",
             AmplifiProtocol.isValidatedReadOnlyStreamPayload(lib, AmplifiProtocol.LIBRARIAN_HELLO))
+        val alteredHello = AmplifiProtocol.LIBRARIAN_HELLO.copyOf().also { it[0] = 2 }
+        assertFalse("a modified hello is not permitted",
+            AmplifiProtocol.isValidatedReadOnlyStreamPayload(lib, alteredHello))
         assertFalse("the hello is not valid on the Editor stream",
             AmplifiProtocol.isValidatedReadOnlyStreamPayload(AmplifiProtocol.AUX_EDITOR, AmplifiProtocol.LIBRARIAN_HELLO))
         assertTrue("a complete version query is allowed",

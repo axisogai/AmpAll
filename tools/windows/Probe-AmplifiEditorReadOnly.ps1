@@ -60,7 +60,7 @@ function Build-ConnectSegment($Service) {
     $Service.Connected = $false
     $Service.TxCtr = 1; $Service.TxSent = 0; $Service.RxConsumed = 0
     $Service.PeerEdge = 512; $Service.PeerMtu = 228
-    $Service.LastRxCtr = -1; $Service.LastAdvertised = 4096; $Service.Broken = $false; $Service.GapRun = 0
+    $Service.LastRxCtr = -1; $Service.LastAdvertised = 4096; $Service.Broken = $false; $Service.GapRun = 0; $Service.LastGapCtr = -1
     $b = New-Object byte[] 20
     Set-U32 $b 0 ([uint32]((2 -shl 28) -bor (2 -shl 26) -bor 12))
     Set-U32 $b 4 ([uint32](($Service.Address -shl 16) -bor $Service.LocalId))
@@ -74,7 +74,7 @@ function New-ServiceState([string]$Name, [int]$Address, [int]$LocalId) {
     return @{
         Name=$Name; Address=$Address; LocalId=$LocalId; Connected=$false
         TxCtr=1; TxSent=[long]0; PeerEdge=[long]512; PeerMtu=228
-        RxConsumed=[long]0; LastRxCtr=-1; LastAdvertised=4096; Broken=$false; GapRun=0
+        RxConsumed=[long]0; LastRxCtr=-1; LastAdvertised=4096; Broken=$false; GapRun=0; LastGapCtr=-1
         Skip=$(if ($Name -eq 'Librarian') { 4 } else { 0 })
         RecordBuffer=(New-Object 'System.Collections.Generic.List[byte]')
         Responses=(New-Object 'System.Collections.Generic.Queue[object]')
@@ -162,6 +162,7 @@ function Process-BspFrame([byte[]]$Frame) {
         if ($Service.PeerMtu -lt 64 -or $Service.PeerMtu -gt 1024) { $Service.PeerMtu = 228 }
         $Service.LastRxCtr = [int](($wBody1 -shr 8) -band 0xFF)
         $Service.GapRun = 0
+        $Service.LastGapCtr = -1
         $Service.RxConsumed = 0
         Grow-PeerEdge $Service (Get-U32 $Frame 16)
         $Service.Connected = $true
@@ -181,7 +182,12 @@ function Process-BspFrame([byte[]]$Frame) {
         # this service, because the byte stream cannot be safely resynchronised.
         $ahead = ($ctr - $Service.LastRxCtr) -band 0xFF
         if ($ahead -ge 2 -and $ahead -le 127) {
-            $Service.GapRun++
+            # Count distinct ahead-of-order sequence numbers, not retransmissions
+            # of the same missing segment.
+            if ($Service.LastGapCtr -ne $ctr) {
+                $Service.LastGapCtr = $ctr
+                $Service.GapRun++
+            }
             if ($Service.GapRun -ge 3) {
                 $Service.Broken = $true
                 $Service.RecordBuffer.Clear()
@@ -191,6 +197,7 @@ function Process-BspFrame([byte[]]$Frame) {
         return
     }
     $Service.GapRun = 0
+    $Service.LastGapCtr = -1
     $Service.LastRxCtr = $ctr
     $payloadLength = $Frame.Length - 16
     if ($payloadLength -gt 0) {
@@ -867,9 +874,11 @@ if ($SelfTest) {
     Write-Host '[SELFTEST] Política de comandos somente leitura: permitidos validados; escrita e slots salvos bloqueados.'
     if ($liveVector -ne '0B00000004000000FFFFFFFF') { throw "GET_PRESET_FILE(-1) vector falhou: $liveVector" }
 
-    # Three ahead-of-order BSP segments break only their own service; duplicates do not count.
+    # Three distinct ahead-of-order BSP sequence numbers break only their own service.
+    # Repeated copies of the same future segment are retransmissions, not additional gaps.
     $script:Librarian.LastRxCtr=10
     $script:Librarian.GapRun=0
+    $script:Librarian.LastGapCtr=-1
     $gapFrame=New-Object byte[] 16
     Set-U32 $gapFrame 0 ([uint32]((1 -shl 28) -bor (2 -shl 26) -bor 8))
     Set-U32 $gapFrame 4 ([uint32]((0x2003 -shl 16) -bor 0x03EF))
@@ -877,11 +886,18 @@ if ($SelfTest) {
     Set-U32 $gapFrame 12 4096
     Process-BspFrame $gapFrame
     if ($script:Librarian.GapRun -ne 0 -or $script:Librarian.Broken) { throw 'BSP duplicate incorrectly counted as a sequence gap.' }
-    foreach ($ctr in @(12,13,14)) {
+    foreach ($ctr in @(12,12)) {
         Set-U32 $gapFrame 8 ([uint32]($ctr -shl 8))
         Process-BspFrame $gapFrame
     }
-    if (-not $script:Librarian.Broken) { throw 'BSP gap self-test failed to break the Librarian stream.' }
+    if ($script:Librarian.GapRun -ne 1 -or $script:Librarian.Broken) {
+        throw 'Repeated ahead-of-order BSP segment incorrectly counted as multiple gaps.'
+    }
+    foreach ($ctr in @(13,14)) {
+        Set-U32 $gapFrame 8 ([uint32]($ctr -shl 8))
+        Process-BspFrame $gapFrame
+    }
+    if (-not $script:Librarian.Broken) { throw 'BSP gap self-test failed to break the Librarian stream after three distinct future segments.' }
     if ($script:Editor.Broken) { throw 'BSP gap in Librarian incorrectly broke Editor stream.' }
 
     $parserSvc=New-ServiceState 'Librarian' 0x03EF 0x2003

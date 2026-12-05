@@ -100,6 +100,23 @@ object AmplifiProtocol {
         }
     }
 
+    /**
+     * Validate the complete byte payload immediately before it enters the service stream.
+     * The sole non-command payload is the fixed Librarian hello exchanged during setup.
+     */
+    fun isValidatedReadOnlyStreamPayload(aux: Int, payload: ByteArray): Boolean {
+        if (aux == AUX_LIBRARIAN && payload.contentEquals(LIBRARIAN_HELLO)) return true
+        if (payload.size < 8) return false
+
+        val header = ByteBuffer.wrap(payload).order(ByteOrder.LITTLE_ENDIAN)
+        val commandId = header.int
+        val argumentLength = header.int
+        if (argumentLength < 0 || argumentLength != payload.size - 8) return false
+
+        val args = payload.copyOfRange(8, payload.size)
+        return isValidatedReadOnlyCommand(aux, commandId, args)
+    }
+
     /** Preset index meaning "the tone currently live on the amp". */
     const val LIVE_PRESET = -1
 

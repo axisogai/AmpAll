@@ -60,7 +60,7 @@ function Build-ConnectSegment($Service) {
     $Service.Connected = $false
     $Service.TxCtr = 1; $Service.TxSent = 0; $Service.RxConsumed = 0
     $Service.PeerEdge = 512; $Service.PeerMtu = 228
-    $Service.LastRxCtr = -1; $Service.LastAdvertised = 4096; $Service.Broken = $false
+    $Service.LastRxCtr = -1; $Service.LastAdvertised = 4096; $Service.Broken = $false; $Service.GapRun = 0
     $b = New-Object byte[] 20
     Set-U32 $b 0 ([uint32]((2 -shl 28) -bor (2 -shl 26) -bor 12))
     Set-U32 $b 4 ([uint32](($Service.Address -shl 16) -bor $Service.LocalId))
@@ -74,7 +74,7 @@ function New-ServiceState([string]$Name, [int]$Address, [int]$LocalId) {
     return @{
         Name=$Name; Address=$Address; LocalId=$LocalId; Connected=$false
         TxCtr=1; TxSent=[long]0; PeerEdge=[long]512; PeerMtu=228
-        RxConsumed=[long]0; LastRxCtr=-1; LastAdvertised=4096; Broken=$false
+        RxConsumed=[long]0; LastRxCtr=-1; LastAdvertised=4096; Broken=$false; GapRun=0
         Skip=$(if ($Name -eq 'Librarian') { 4 } else { 0 })
         RecordBuffer=(New-Object 'System.Collections.Generic.List[byte]')
         Responses=(New-Object 'System.Collections.Generic.Queue[object]')
@@ -110,6 +110,7 @@ function Grow-PeerEdge($Service, [uint32]$NewEdge) {
 }
 
 function Process-RecordBytes($Service, [byte[]]$Data) {
+    if ($Service.Broken) { return }
     if ($Service.Skip -gt 0) {
         $n = [Math]::Min($Service.Skip, $Data.Length)
         if ($n -gt 0) {
@@ -151,7 +152,7 @@ function Process-BspFrame([byte[]]$Frame) {
     $Service = $null
     if ($aux -eq 0x2002) { $Service = $script:Editor }
     elseif ($aux -eq 0x2003) { $Service = $script:Librarian }
-    if ($null -eq $Service -or $src -ne $Service.Address) { return }
+    if ($null -eq $Service -or $src -ne $Service.Address -or $Service.Broken) { return }
 
     if ($type -eq 2) {
         if ($Frame.Length -lt 20) { return }
@@ -160,6 +161,7 @@ function Process-BspFrame([byte[]]$Frame) {
         $Service.PeerMtu = [int](($wBody0 -shr 16) -band 0xFFFF)
         if ($Service.PeerMtu -lt 64 -or $Service.PeerMtu -gt 1024) { $Service.PeerMtu = 228 }
         $Service.LastRxCtr = [int](($wBody1 -shr 8) -band 0xFF)
+        $Service.GapRun = 0
         $Service.RxConsumed = 0
         Grow-PeerEdge $Service (Get-U32 $Frame 16)
         $Service.Connected = $true
@@ -173,7 +175,22 @@ function Process-BspFrame([byte[]]$Frame) {
     $window = Get-U32 $Frame 12
     Grow-PeerEdge $Service $window
     $inOrder = ($Service.LastRxCtr -lt 0) -or ($ctr -eq (($Service.LastRxCtr + 1) -band 0xFF))
-    if (-not $inOrder) { return }
+    if (-not $inOrder) {
+        # Match the independently tested Android stream rule: duplicates are harmless;
+        # three consecutive segments arriving ahead of the expected counter break only
+        # this service, because the byte stream cannot be safely resynchronised.
+        $ahead = ($ctr - $Service.LastRxCtr) -band 0xFF
+        if ($ahead -ge 2 -and $ahead -le 127) {
+            $Service.GapRun++
+            if ($Service.GapRun -ge 3) {
+                $Service.Broken = $true
+                $Service.RecordBuffer.Clear()
+                Write-Host "[STREAM ERROR] $($Service.Name): três segmentos consecutivos fora de ordem; serviço interrompido."
+            }
+        }
+        return
+    }
+    $Service.GapRun = 0
     $Service.LastRxCtr = $ctr
     $payloadLength = $Frame.Length - 16
     if ($payloadLength -gt 0) {
@@ -361,7 +378,40 @@ function Build-CommandRecord([int]$CommandId, [byte[]]$CommandArguments) {
     return ,$cmd
 }
 
+function Assert-ReadOnlyCommand($Service, [int]$CommandId, [byte[]]$CommandArguments) {
+    if ($null -eq $Service -or $Service.Name -notin @('Editor','Librarian')) {
+        throw 'Serviço inválido: comando de aplicação bloqueado.'
+    }
+    if ($null -eq $CommandArguments) { $CommandArguments = [byte[]]@() }
+    $allowed = $false
+    if ($Service.Name -eq 'Librarian') {
+        switch ($CommandId) {
+            1 { $allowed = ($CommandArguments.Length -eq 0) }       # GET_VERSION
+            2 { $allowed = ($CommandArguments.Length -eq 0) }       # GET_SYMBOL_TABLE_SIZE
+            3 { $allowed = ($CommandArguments.Length -eq 0) }       # GET_SYMBOL_TABLE
+            4 { $allowed = ($CommandArguments.Length -eq 4) }       # symbol-table handshake
+            5 { $allowed = ($CommandArguments.Length -eq 0) }       # GET_NUM_PRESETS (count only)
+            11 {
+                $allowed = ($CommandArguments.Length -eq 4 -and
+                    [BitConverter]::ToInt32($CommandArguments,0) -eq -1) # GET_PRESET_FILE(-1), live only
+            }
+        }
+    } elseif ($Service.Name -eq 'Editor') {
+        switch ($CommandId) {
+            1  { $allowed = ($CommandArguments.Length -eq 0) }      # GET_VERSION
+            4  { $allowed = ($CommandArguments.Length -eq 4) }      # symbol-table handshake
+            15 { $allowed = ($CommandArguments.Length -eq 0) }      # GET_DIRTY_STATE
+            16 { $allowed = ($CommandArguments.Length -eq 0) }      # GET_FBV_STATUS
+        }
+    }
+    if (-not $allowed) {
+        throw ("Comando bloqueado pela política somente leitura: serviço={0}, id=0x{1:X2}, argumentos={2} bytes." -f $Service.Name,$CommandId,$CommandArguments.Length)
+    }
+}
+
 function Send-Command($Service, [int]$CommandId, [byte[]]$CommandArguments, [int]$TimeoutMs) {
+    if ($TimeoutMs -lt 1 -or $TimeoutMs -gt 60000) { throw 'Timeout de comando fora do limite permitido.' }
+    Assert-ReadOnlyCommand $Service $CommandId $CommandArguments
     $cmd = Build-CommandRecord $CommandId $CommandArguments
     Send-ServiceBytes $Service $cmd
     $deadline = $script:Clock.ElapsedMilliseconds + $TimeoutMs
@@ -729,6 +779,7 @@ function Run-Probe {
         # Android original: GET_PRESET_FILE (0x0B), exclusively LIVE_PRESET (-1).
         # No size query, no saved-slot scan, and no write/load/save command.
         $liveIndex=[BitConverter]::GetBytes([int32]-1)
+    Assert-ReadOnlyCommand $script:Librarian 0x0B $liveIndex
         if ((Get-Hex $liveIndex) -ne 'FFFFFFFF') { throw 'Codificação LIVE_PRESET inesperada.' }
         $liveCommand=Get-Hex (Build-CommandRecord 0x0B $liveIndex)
         if ($liveCommand -ne '0B00000004000000FFFFFFFF') { throw "Vetor GET_PRESET_FILE(-1) inesperado: $liveCommand" }
@@ -788,7 +839,50 @@ if ($SelfTest) {
     }
     $liveIndex=[BitConverter]::GetBytes([int32]-1)
     $liveVector=Get-Hex (Build-CommandRecord 0x0B $liveIndex)
+    $allowTests = @(
+        @{ Service=$script:Librarian; Id=1; Args=[byte[]]@(); Allow=$true; Name='Librarian GET_VERSION' },
+        @{ Service=$script:Librarian; Id=5; Args=[byte[]]@(); Allow=$true; Name='Librarian GET_NUM_PRESETS count only' },
+        @{ Service=$script:Librarian; Id=0x0B; Args=$liveIndex; Allow=$true; Name='Librarian GET_PRESET_FILE(-1)' },
+        @{ Service=$script:Editor; Id=0x0F; Args=[byte[]]@(); Allow=$true; Name='Editor GET_DIRTY_STATE' },
+        @{ Service=$script:Librarian; Id=0x0B; Args=[BitConverter]::GetBytes([int32]0); Allow=$false; Name='saved preset index 0 blocked' },
+        @{ Service=$script:Librarian; Id=0x0C; Args=[byte[]]@(); Allow=$false; Name='SET_PRESET_FILE blocked' },
+        @{ Service=$script:Editor; Id=0x0A; Args=[byte[]]@(); Allow=$false; Name='SET_DSP_MODEL_PARAM blocked' },
+        @{ Service=$script:Editor; Id=0x08; Args=[byte[]]@(); Allow=$false; Name='LOAD_DSP_MODEL blocked' }
+    )
+    foreach ($case in $allowTests) {
+        $accepted = $true
+        try { Assert-ReadOnlyCommand $case.Service $case.Id $case.Args } catch { $accepted = $false }
+        if ($accepted -ne $case.Allow) { throw "Read-only command policy self-test falhou: $($case.Name)" }
+    }
+    Write-Host '[SELFTEST] Política de comandos somente leitura: permitidos validados; escrita e slots salvos bloqueados.'
     if ($liveVector -ne '0B00000004000000FFFFFFFF') { throw "GET_PRESET_FILE(-1) vector falhou: $liveVector" }
+
+    # Three ahead-of-order BSP segments break only their own service; duplicates do not count.
+    $gapSvc=New-ServiceState 'Librarian' 0x03EF 0x2003
+    $gapSvc.Skip=0
+    $gapSvc.LastRxCtr=10
+    $gapFrame=New-Object byte[] 16
+    Set-U32 $gapFrame 0 ([uint32]((1 -shl 28) -bor (2 -shl 26) -bor 8))
+    Set-U32 $gapFrame 4 ([uint32]((0x2003 -shl 16) -bor 0x03EF))
+    Set-U32 $gapFrame 8 ([uint32](11 -shl 8))
+    Set-U32 $gapFrame 12 4096
+    Process-BspFrame $gapFrame
+    if ($gapSvc.GapRun -ne 0 -or $gapSvc.Broken) { throw 'BSP duplicate incorrectly counted as a sequence gap.' }
+    foreach ($ctr in @(12,13,14)) {
+        Set-U32 $gapFrame 8 ([uint32]($ctr -shl 8))
+        Process-BspFrame $gapFrame
+    }
+    if (-not $script:Librarian.Broken -and -not $gapSvc.Broken) {
+        # The frame routing uses the script Librarian instance; repeat on it for the actual guard.
+        $script:Librarian.LastRxCtr=10
+        $script:Librarian.GapRun=0
+        foreach ($ctr in @(12,13,14)) {
+            Set-U32 $gapFrame 8 ([uint32]($ctr -shl 8))
+            Process-BspFrame $gapFrame
+        }
+    }
+    if (-not $script:Librarian.Broken) { throw 'BSP gap self-test failed to break the Librarian stream.' }
+    if ($script:Editor.Broken) { throw 'BSP gap in Librarian incorrectly broke Editor stream.' }
 
     $parserSvc=New-ServiceState 'Librarian' 0x03EF 0x2003
     $parserSvc.Skip=0 # Hello is already consumed in this isolated parser test.

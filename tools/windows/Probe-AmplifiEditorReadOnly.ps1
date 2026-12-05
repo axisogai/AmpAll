@@ -316,7 +316,7 @@ function Pump([int]$Milliseconds) {
         if ($script:Synced -and ($now - $script:LastRsmcTx) -ge 200) { Send-RsmcHeartbeat }
         if ($script:Synced -and ($now - $script:LastStreamTx) -ge 1000) {
             foreach ($svc in @($script:Editor, $script:Librarian)) {
-                if ($svc.Connected) {
+                if ($svc.Connected -and -not $svc.Broken) {
                     $hb = Build-StreamSegment $svc ([byte[]]@()) 0x10
                     Send-RsmcPayload $hb
                 }
@@ -353,6 +353,9 @@ function Sync-Peer {
 }
 
 function Send-ServiceBytes($Service, [byte[]]$Data) {
+    if ($null -eq $Service -or -not $Service.Connected -or $Service.Broken) {
+        throw 'Serviço BSP desconectado/quebrado; payload de aplicação não transmitido.'
+    }
     $offset = 0
     $deadline = $script:Clock.ElapsedMilliseconds + 5000
     while ($offset -lt $Data.Length) {

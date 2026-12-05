@@ -415,6 +415,9 @@ function Assert-ReadOnlyCommand($Service, [int]$CommandId, [byte[]]$CommandArgum
 
 function Send-Command($Service, [int]$CommandId, [byte[]]$CommandArguments, [int]$TimeoutMs) {
     if ($TimeoutMs -lt 1 -or $TimeoutMs -gt 60000) { throw 'Timeout de comando fora do limite permitido.' }
+    if (-not $Service.Connected -or $Service.Broken) {
+        throw "Serviço $($Service.Name) não está saudável/conectado; comando não transmitido."
+    }
     Assert-ReadOnlyCommand $Service $CommandId $CommandArguments
     $cmd = Build-CommandRecord $CommandId $CommandArguments
     Send-ServiceBytes $Service $cmd

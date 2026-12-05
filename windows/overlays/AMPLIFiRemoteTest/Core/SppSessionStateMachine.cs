@@ -31,14 +31,14 @@ public sealed class SppSessionStateMachine
         {
             case Stage.SendIapStop:
                 _stage = Stage.WaitBeforeOk;
-                _ticksRemaining = 3; // 3 x 200 ms, approximating the proven 500 ms pause.
+                _ticksRemaining = 3; // 3 x 200 ms = 600 ms.
                 return Encoding.ASCII.GetBytes("IAP x STOP");
 
             case Stage.WaitBeforeOk:
                 if (--_ticksRemaining <= 0)
                 {
                     _stage = Stage.WaitBeforeStart;
-                    _ticksRemaining = 2; // 2 x 200 ms, approximating the proven 300 ms pause.
+                    _ticksRemaining = 2; // 2 x 200 ms = 400 ms.
                     return Encoding.ASCII.GetBytes("IAP x OK");
                 }
                 return null;

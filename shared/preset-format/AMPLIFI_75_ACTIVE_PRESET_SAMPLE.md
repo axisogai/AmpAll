@@ -169,3 +169,89 @@ This table records model identity only. Parameter values, UI labels, units, enum
 - The corrected block/model mapping is the same in both captures except FX1: “Lead the Way” uses `FacialFuzz`; “Back in Black” uses `Screamer`.
 - The raw captures are different presets and must remain separate evidence fixtures; do not combine their records or provenance manifests.
 - The two captures extend the observed sample set only. They do not prove that every effect, parameter range, unit, enum label, or firmware variation has been catalogued.
+
+
+## Third active-tone sample: “UltraPlexi” (2026-12-05)
+
+A third read-only active-tone capture was completed from the same AMPLIFi 75 on firmware 2.60 over COM4. The probe used Librarian `GET_PRESET_FILE` with active index `-1`; no saved preset slot was queried.
+
+Capture provenance from `AmpAll_CaptureManifest_20261205_165513.txt`:
+- Capture local time: 2026-12-05 16:55:13 (UTC: 2026-12-05T19:55:13.3023031Z)
+- COM port: `COM4`
+- Editor firmware: `0x02600000`
+- Librarian firmware: `0x02600000`
+- Result code: `0`
+- Active preset index: `-1`
+- Preset name: `UltraPlexi`, from the unique `SYM:Gain` text record in the preset-info (PS) section
+- Raw preset: 1,257 bytes
+- SHA-256: `BA9F885CA6EAC1BC98AA79E13668170F8DC793A8E3068EB70C9A895D7A6760BA`
+- Decoded stream: 131 records; 1,257 bytes consumed; no trailing bytes
+- Symbol table: 15,764 raw bytes; CRC32 `B68B291E`; 611 entries indexed `0000` through `0610`
+- Raw symbol-table SHA-256: `45D0F3E16A2D9D4B3C987ACB41369F8E260BA0EB91178ED8BD0879B1163B6666`
+- Text symbol-index SHA-256: `3C374FD538CC057644208E521319718623F2847678F86360F0D0F0CE21E45180`
+- Text symbol-index length: 12,091 bytes
+
+The manifest binds the preset, raw symbol table and text index by exact filenames, lengths and SHA-256 hashes. The capture log reports successful Editor and Librarian symbol-table acceptance, the same firmware version from both services, a successful active-preset response, and clean transport closure (287 valid RSMC frames; zero invalid header CRCs, payload CRCs or frame lengths). The decoded report states that the basic record structure is valid and that no trailing bytes remain. The binary itself has not yet been independently re-parsed from the Dropbox copy in this documentation pass; do not treat the report as a second byte-level audit.
+
+### Confirmed block and model identifiers
+
+All numeric IDs below resolve to the exact names in the 611-entry symbol index from this capture.
+
+| Block ID / name | Flow ID / model | Declared parameters |
+|---|---|---:|
+| 596 / GuitarProc | 523 / ToneMatchGuitarFlow | 25 |
+| 318 / Gate | 318 / Gate | 2 |
+| 499 / VolumePedal | 499 / VolumePedal | 3 |
+| 526 / Wah | 511 / Line6Vetta | 1 |
+| 527 / FX1 | 239 / AutoSwell | 2 |
+| 529 / FX2 | 257 / SeismicSynth | 2 |
+| 531 / FX3 | 207 / PODPurpleX | 5 |
+| 533 / FX4 | 308 / MediumHall | 3 |
+| 535 / Amp | 49 / Line6Sparkle | 5 |
+| 536 / Air | 8 / TNGAIRReflections | 1 |
+| 537 / LiveCab | 380 / NoCab4x12 | 0 |
+| 538 / StudioCab | 485 / 4x12Green25sStudio57OnAxis | 0 |
+| 539 / PostComp | 381 / SharcPodFixedComp | 2 |
+| 541 / PostEQ | 384 / ParaGraphic4_band | 8 |
+
+### Parameter values observed
+
+These are captured values, not claims about physical units, valid ranges, default values, or parameter semantics.
+
+**GuitarProc — 25 parameters**
+- `FX3MixState=0.260048`; `FX4MixState=0.403141`; `FX1MixState=1`; `FX2MixState=1`
+- `VolumePostState=0`; `FX1PostState=0`; `FX2PostState=1`; `FX3PostState=1`; `FX4PostState=1`
+- `WahEnableState=0`; `VolumePedalEnableState=1`; `PostCompEnableState=0`; `PostEQEnableState=0`
+- `FX1EnableState=1`; `FX2EnableState=0`; `FX3EnableState=1`; `FX4EnableState=0`
+- `headphoneState=0`; `ChannelVolumeState=0.5`; `GateEnableState=1`; `CabEnableState=1`; `StudioModeState=1`
+- `FX1MixTypeState=0`; `FX2MixTypeState=0`; `FX3MixTypeState=1`
+
+**Other DSP blocks**
+- Gate: `ThreshState=-68.22857`; `DecayState=0.310714275`
+- VolumePedal: `VolumeState=1`; `MinVolState=0.000487841258`; `MaxVolState=1`
+- Wah / Line6Vetta: `PedalState=0.4`
+- FX1 / AutoSwell: `RampState=0.5`; `DepthState=0.5`
+- FX2 / SeismicSynth: `waveState=0.5`; `MixState=0.5`
+- FX3 / PODPurpleX: `TimeState=0.5`; `DepthState=0.5`; `BassState=0.5`; `TrebleState=0.5`; `SyncSelectState=6`
+- FX4 / MediumHall: `DecayState=0.764398`; `PreDelayState=0.5`; `ToneState=0.5`
+- Amp / Line6Sparkle: `BassState=0.5`; `MidState=0.5`; `TrebleState=0.5`; `DriveState=0.5`; `PresenceState=0.5`
+- Air / TNGAIRReflections: `LevelState=0.7`
+- LiveCab / NoCab4x12: no parameter records
+- StudioCab / 4x12Green25sStudio57OnAxis: no parameter records
+- PostComp / SharcPodFixedComp: `Thresh/GState=0.677165`; `GainState=0.0994764`
+- PostEQ / ParaGraphic4_band: `LowState=0.171429`; `gainState=0.503937`; `LMidState=0.0453`; `gain.1State=0.503937`; `HMidState=0.344643`; `GainState=0.503937`; `HiState=0.223214`; `gain.2State=0.503937`
+
+### Cross-capture catalog additions
+
+Compared with the corrected 2026-12-03 “Back in Black” model map, this capture adds these observed model variants to the evidence set:
+- FX1: `AutoSwell`
+- FX2: `SeismicSynth`
+- FX3: `PODPurpleX`
+- FX4: `MediumHall`
+- Amp: `Line6Sparkle`
+- LiveCab: `NoCab4x12`
+- StudioCab: `4x12Green25sStudio57OnAxis`
+
+The shared models in this capture include `ToneMatchGuitarFlow`, `Gate`, `VolumePedal`, `Line6Vetta`, `TNGAIRReflections`, `SharcPodFixedComp` and `ParaGraphic4_band`. Each capture remains a separate fixture with its own manifest and hashes. Do not merge record streams or provenance.
+
+As with the earlier samples, this is evidence for one active tone on one AMPLIFi 75 running firmware 2.60. It does not establish a complete effect catalog, parameter ranges, enum meanings, hardware write support, or compatibility with other firmware/models. No hardware write, load, save, rename, saved-slot enumeration, or DSP mutation was performed or authorized.

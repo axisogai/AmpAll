@@ -382,6 +382,10 @@ function Assert-ReadOnlyCommand($Service, [int]$CommandId, [byte[]]$CommandArgum
     if ($null -eq $Service -or $Service.Name -notin @('Editor','Librarian')) {
         throw 'Serviço inválido: comando de aplicação bloqueado.'
     }
+    if (($Service.Name -eq 'Editor' -and ($Service.Address -ne 0x03ED -or $Service.LocalId -ne 0x2002)) -or
+        ($Service.Name -eq 'Librarian' -and ($Service.Address -ne 0x03EF -or $Service.LocalId -ne 0x2003))) {
+        throw 'Identidade do serviço divergente: comando de aplicação bloqueado.'
+    }
     if ($null -eq $CommandArguments) { $CommandArguments = [byte[]]@() }
     $allowed = $false
     if ($Service.Name -eq 'Librarian') {

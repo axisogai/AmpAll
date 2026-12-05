@@ -81,6 +81,18 @@ internal static class Program
         Check(partial.Count == 0 && rest.Count == 1 &&
               rest[0].Payload[0] == 0x55 && rest[0].Payload[1] == 0x55,
               "fragmented frame and sync bytes inside payload remain transparent");
+
+        parser.Reset();
+        var maxPayload = new byte[RobustSerialFrameParser.Amplifi75Firmware260MaxPayloadLength];
+        for (int i = 0; i < maxPayload.Length; i++) maxPayload[i] = (byte)(i * 17);
+        var maxFrame = parser.Feed(BuildFrame(10, 9, 17, maxPayload));
+        Check(maxFrame.Count == 1 && maxFrame[0].PayloadLength == 228,
+              "maximum 228-byte AMPLIFi 75 payload is accepted");
+
+        parser.Reset();
+        var tooLarge = parser.Feed(BuildFrame(11, 10, 18, new byte[229]));
+        Check(tooLarge.Count == 0 && parser.InvalidPayloadLength == 1,
+              "229-byte payload is rejected by the AMPLIFi 75 frame profile");
     }
 
     private static void TestStateMachine()
@@ -98,8 +110,9 @@ internal static class Program
               machine.Tick() is byte[] control && control.Length == 12,
               "START-to-control delay is three 200 ms ticks");
 
+        Check(!machine.IsConnected, "transport is not reported connected before peer synchronization");
         machine.ObserveFrame(Decoded(255, 42, 50, Array.Empty<byte>()));
-        Check(machine.IsSynced && machine.NextReceiveSequence == 255 &&
+        Check(machine.IsSynced && machine.IsConnected && machine.NextReceiveSequence == 255 &&
               machine.RemoteCumulativeAck == 42,
               "first peer frame synchronizes counters at wrap boundary");
         machine.ObserveFrame(Decoded(0, 43, 51, new byte[] { 1 }));

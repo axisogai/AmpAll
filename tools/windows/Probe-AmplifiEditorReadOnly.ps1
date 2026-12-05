@@ -372,6 +372,7 @@ function Send-ServiceBytes($Service, [byte[]]$Data) {
     # Enforce the command allowlist at the transport boundary as well as in
     # Send-Command, so no future direct caller can bypass read-only policy.
     $isLibrarianHello = ($Service.Name -eq 'Librarian' -and
+        $Service.Address -eq 0x03EF -and $Service.LocalId -eq 0x2003 -and
         $Data.Length -eq 4 -and (Get-Hex $Data) -eq '01000000')
     if (-not $isLibrarianHello) {
         if ($Data.Length -lt 8) {
@@ -917,7 +918,14 @@ if ($SelfTest) {
     if (-not $malformedRejected -or $transportGuardService.TxSent -ne 0) {
         throw 'Transport boundary accepted a malformed application record.'
     }
-    Write-Host '[SELFTEST] Limite inferior do transporte bloqueia comandos de escrita e registros malformados antes do envio.'
+    $wrongIdentityHelloService = New-ServiceState 'Librarian' 0x03ED 0x2002
+    $wrongIdentityHelloService.Connected = $true
+    $wrongIdentityRejected = $false
+    try { Send-ServiceBytes $wrongIdentityHelloService ([byte[]](1,0,0,0)) } catch { $wrongIdentityRejected = $true }
+    if (-not $wrongIdentityRejected -or $wrongIdentityHelloService.TxSent -ne 0) {
+        throw 'Transport boundary accepted Librarian hello on a mismatched service identity.'
+    }
+    Write-Host '[SELFTEST] Limite inferior do transporte bloqueia escrita, registros malformados e hello com identidade divergente.'
 
     if ($liveVector -ne '0B00000004000000FFFFFFFF') { throw "GET_PRESET_FILE(-1) vector falhou: $liveVector" }
 

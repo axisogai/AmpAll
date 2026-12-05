@@ -858,28 +858,18 @@ if ($SelfTest) {
     if ($liveVector -ne '0B00000004000000FFFFFFFF') { throw "GET_PRESET_FILE(-1) vector falhou: $liveVector" }
 
     # Three ahead-of-order BSP segments break only their own service; duplicates do not count.
-    $gapSvc=New-ServiceState 'Librarian' 0x03EF 0x2003
-    $gapSvc.Skip=0
-    $gapSvc.LastRxCtr=10
+    $script:Librarian.LastRxCtr=10
+    $script:Librarian.GapRun=0
     $gapFrame=New-Object byte[] 16
     Set-U32 $gapFrame 0 ([uint32]((1 -shl 28) -bor (2 -shl 26) -bor 8))
     Set-U32 $gapFrame 4 ([uint32]((0x2003 -shl 16) -bor 0x03EF))
-    Set-U32 $gapFrame 8 ([uint32](11 -shl 8))
+    Set-U32 $gapFrame 8 ([uint32](10 -shl 8))
     Set-U32 $gapFrame 12 4096
     Process-BspFrame $gapFrame
-    if ($gapSvc.GapRun -ne 0 -or $gapSvc.Broken) { throw 'BSP duplicate incorrectly counted as a sequence gap.' }
+    if ($script:Librarian.GapRun -ne 0 -or $script:Librarian.Broken) { throw 'BSP duplicate incorrectly counted as a sequence gap.' }
     foreach ($ctr in @(12,13,14)) {
         Set-U32 $gapFrame 8 ([uint32]($ctr -shl 8))
         Process-BspFrame $gapFrame
-    }
-    if (-not $script:Librarian.Broken -and -not $gapSvc.Broken) {
-        # The frame routing uses the script Librarian instance; repeat on it for the actual guard.
-        $script:Librarian.LastRxCtr=10
-        $script:Librarian.GapRun=0
-        foreach ($ctr in @(12,13,14)) {
-            Set-U32 $gapFrame 8 ([uint32]($ctr -shl 8))
-            Process-BspFrame $gapFrame
-        }
     }
     if (-not $script:Librarian.Broken) { throw 'BSP gap self-test failed to break the Librarian stream.' }
     if ($script:Editor.Broken) { throw 'BSP gap in Librarian incorrectly broke Editor stream.' }

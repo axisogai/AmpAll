@@ -216,6 +216,39 @@ jobs:
           Write-Host "PASS: Final post-overlay source snapshot captured."
 
 
+      - name: Self-test C# RSMC parser and passive SPP state machine
+        shell: pwsh
+        run: |
+          $sourceRoot = Join-Path $env:RUNNER_TEMP "AmpAll-Windows/AMPLIFiRemoteTest"
+          $testRoot = Join-Path $env:RUNNER_TEMP "AmpAll-TransportSelfTest"
+          $coreRoot = Join-Path $testRoot "Core"
+          New-Item -ItemType Directory -Force -Path $coreRoot | Out-Null
+          foreach ($name in @(
+            "Crc16CcittFalse.cs",
+            "RobustSerialFrameParser.cs",
+            "RobustSerialControlFrameBuilder.cs",
+            "SppSessionStateMachine.cs"
+          )) {
+            $source = Join-Path $sourceRoot ("Core/" + $name)
+            if (-not (Test-Path -LiteralPath $source -PathType Leaf)) {
+              throw "C# transport source missing from extracted source/overlay: $source"
+            }
+            Copy-Item -LiteralPath $source -Destination (Join-Path $coreRoot $name) -Force
+          }
+          Copy-Item -LiteralPath "windows/tests/TransportSelfTest/Program.cs" -Destination (Join-Path $testRoot "Program.cs") -Force
+          @'
+          <Project Sdk="Microsoft.NET.Sdk">
+            <PropertyGroup>
+              <OutputType>Exe</OutputType>
+              <TargetFramework>net8.0</TargetFramework>
+              <ImplicitUsings>enable</ImplicitUsings>
+              <Nullable>enable</Nullable>
+              <EnableDefaultCompileItems>true</EnableDefaultCompileItems>
+            </PropertyGroup>
+          </Project>
+          '@ | Set-Content -LiteralPath (Join-Path $testRoot "TransportSelfTest.csproj") -Encoding UTF8
+          dotnet run --project (Join-Path $testRoot "TransportSelfTest.csproj") --configuration Release
+
       - name: Self-test read-only Editor probe
         shell: powershell
         run: |

@@ -163,3 +163,27 @@ The Android workflow completed successfully on the same safety-hardening commit:
 A non-fatal AWT/KSP event-queue NullPointerException appeared in the test log, but the KSP task, unit-test task, and overall Gradle test build all completed successfully. It should be tracked separately; it did not fail this workflow.
 
 This is a CI-validated **debug APK**, not a production release and not a hardware-validation result. Do not connect it to the amplifier yet. The allowlist and read-only restrictions remain in force, and no saved preset slots, DSP parameter/event commands, or write operations are authorized by this successful build.
+
+## Transport-boundary reinforcement — 2026-12-05
+
+The existing command allowlist was previously enforced in `AmplifiBluetoothManager.call()`. The Android stream writer is a lower-level application boundary, so relying only on callers to use `call()` would leave future direct callers able to bypass that policy.
+
+The Android implementation now also validates the complete payload in `streamWrite()` immediately before segmentation and transmission:
+
+1. The exact four-byte Librarian hello is the only permitted non-command payload.
+2. Every other payload must contain a complete 8-byte command header.
+3. The declared argument length must be non-negative and exactly match the remaining payload length.
+4. The decoded command and arguments must pass `isValidatedReadOnlyCommand()`.
+5. Rejected payloads return before stream credit is consumed or any segment is queued.
+
+Offline tests cover the fixed hello, allowed version and active-preset reads, saved-slot reads, preset writes, short records, mismatched lengths, and negative lengths. These are synthetic tests; they do not establish permission to use additional commands on hardware.
+
+### Debug APK boundary
+
+`DebugCommandReceiver.kt` and its exported receiver declaration are under the Android `src/debug` source set. They are present in debug builds (including the uploaded debug APK), not part of the main source-set manifest. The receiver exposes development commands whose implementations still exist in the manager, but their application commands pass through the read-only policy. With the lower-level `streamWrite()` guard, a future direct caller also cannot bypass that policy accidentally.
+
+A debug APK is not a production release. Do not use its debug commands to attempt saved-slot scans, preset writes, model loads, DSP parameter changes, tuner changes, or other state-changing operations. The current hardware restriction remains read-only.
+
+### Pull-request CI
+
+The Android `Build APK` workflow now runs for pull requests that modify `android/**` or relevant `tools/**` files, in addition to its existing push and manual triggers. This ensures the Android unit tests and debug-APK build run before Android safety changes are merged.

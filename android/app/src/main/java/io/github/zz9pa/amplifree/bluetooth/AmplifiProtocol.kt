@@ -105,7 +105,9 @@ object AmplifiProtocol {
      * The sole non-command payload is the fixed Librarian hello exchanged during setup.
      */
     fun isValidatedReadOnlyStreamPayload(aux: Int, payload: ByteArray): Boolean {
-        if (aux == AUX_LIBRARIAN && payload.contentEquals(LIBRARIAN_HELLO)) return true
+        if (aux == AUX_LIBRARIAN && payload.size == 4 &&
+            payload[0] == 1.toByte() && payload[1] == 0.toByte() &&
+            payload[2] == 0.toByte() && payload[3] == 0.toByte()) return true
         if (payload.size < 8) return false
 
         val header = ByteBuffer.wrap(payload).order(ByteOrder.LITTLE_ENDIAN)

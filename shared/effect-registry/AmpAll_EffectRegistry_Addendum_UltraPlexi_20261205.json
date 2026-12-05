@@ -1,0 +1,976 @@
+{
+  "RegistryName": "AmpAll Effect Registry Addendum",
+  "SchemaVersion": 1,
+  "GeneratedAt": "2026-12-05T20:13:53.227Z",
+  "EvidencePresets": [
+    "UltraPlexi"
+  ],
+  "ProfileCount": 14,
+  "ParameterCount": 59,
+  "Profiles": [
+    {
+      "Block": "GuitarProc",
+      "Effect": "ToneMatchGuitarFlow",
+      "ParameterCount": 25,
+      "ObservedIn": [
+        "UltraPlexi"
+      ],
+      "Parameters": [
+        {
+          "Key": 542,
+          "SymbolName": "FX3MixState",
+          "Type": 3,
+          "SourceData": {
+            "Block": "GuitarProc",
+            "Effect": "ToneMatchGuitarFlow",
+            "Key": "542",
+            "SymbolName": "FX3MixState",
+            "Type": "3",
+            "PresetsFound": "UltraPlexi",
+            "Occurrences": "1"
+          }
+        },
+        {
+          "Key": 543,
+          "SymbolName": "FX4MixState",
+          "Type": 3,
+          "SourceData": {
+            "Block": "GuitarProc",
+            "Effect": "ToneMatchGuitarFlow",
+            "Key": "543",
+            "SymbolName": "FX4MixState",
+            "Type": "3",
+            "PresetsFound": "UltraPlexi",
+            "Occurrences": "1"
+          }
+        },
+        {
+          "Key": 544,
+          "SymbolName": "FX1MixState",
+          "Type": 3,
+          "SourceData": {
+            "Block": "GuitarProc",
+            "Effect": "ToneMatchGuitarFlow",
+            "Key": "544",
+            "SymbolName": "FX1MixState",
+            "Type": "3",
+            "PresetsFound": "UltraPlexi",
+            "Occurrences": "1"
+          }
+        },
+        {
+          "Key": 545,
+          "SymbolName": "FX2MixState",
+          "Type": 3,
+          "SourceData": {
+            "Block": "GuitarProc",
+            "Effect": "ToneMatchGuitarFlow",
+            "Key": "545",
+            "SymbolName": "FX2MixState",
+            "Type": "3",
+            "PresetsFound": "UltraPlexi",
+            "Occurrences": "1"
+          }
+        },
+        {
+          "Key": 546,
+          "SymbolName": "VolumePostState",
+          "Type": 1,
+          "SourceData": {
+            "Block": "GuitarProc",
+            "Effect": "ToneMatchGuitarFlow",
+            "Key": "546",
+            "SymbolName": "VolumePostState",
+            "Type": "1",
+            "PresetsFound": "UltraPlexi",
+            "Occurrences": "1"
+          }
+        },
+        {
+          "Key": 547,
+          "SymbolName": "FX1PostState",
+          "Type": 1,
+          "SourceData": {
+            "Block": "GuitarProc",
+            "Effect": "ToneMatchGuitarFlow",
+            "Key": "547",
+            "SymbolName": "FX1PostState",
+            "Type": "1",
+            "PresetsFound": "UltraPlexi",
+            "Occurrences": "1"
+          }
+        },
+        {
+          "Key": 548,
+          "SymbolName": "FX2PostState",
+          "Type": 1,
+          "SourceData": {
+            "Block": "GuitarProc",
+            "Effect": "ToneMatchGuitarFlow",
+            "Key": "548",
+            "SymbolName": "FX2PostState",
+            "Type": "1",
+            "PresetsFound": "UltraPlexi",
+            "Occurrences": "1"
+          }
+        },
+        {
+          "Key": 549,
+          "SymbolName": "FX3PostState",
+          "Type": 1,
+          "SourceData": {
+            "Block": "GuitarProc",
+            "Effect": "ToneMatchGuitarFlow",
+            "Key": "549",
+            "SymbolName": "FX3PostState",
+            "Type": "1",
+            "PresetsFound": "UltraPlexi",
+            "Occurrences": "1"
+          }
+        },
+        {
+          "Key": 550,
+          "SymbolName": "FX4PostState",
+          "Type": 1,
+          "SourceData": {
+            "Block": "GuitarProc",
+            "Effect": "ToneMatchGuitarFlow",
+            "Key": "550",
+            "SymbolName": "FX4PostState",
+            "Type": "1",
+            "PresetsFound": "UltraPlexi",
+            "Occurrences": "1"
+          }
+        },
+        {
+          "Key": 551,
+          "SymbolName": "WahEnableState",
+          "Type": 1,
+          "SourceData": {
+            "Block": "GuitarProc",
+            "Effect": "ToneMatchGuitarFlow",
+            "Key": "551",
+            "SymbolName": "WahEnableState",
+            "Type": "1",
+            "PresetsFound": "UltraPlexi",
+            "Occurrences": "1"
+          }
+        },
+        {
+          "Key": 552,
+          "SymbolName": "VolumePedalEnableState",
+          "Type": 1,
+          "SourceData": {
+            "Block": "GuitarProc",
+            "Effect": "ToneMatchGuitarFlow",
+            "Key": "552",
+            "SymbolName": "VolumePedalEnableState",
+            "Type": "1",
+            "PresetsFound": "UltraPlexi",
+            "Occurrences": "1"
+          }
+        },
+        {
+          "Key": 553,
+          "SymbolName": "PostCompEnableState",
+          "Type": 1,
+          "SourceData": {
+            "Block": "GuitarProc",
+            "Effect": "ToneMatchGuitarFlow",
+            "Key": "553",
+            "SymbolName": "PostCompEnableState",
+            "Type": "1",
+            "PresetsFound": "UltraPlexi",
+            "Occurrences": "1"
+          }
+        },
+        {
+          "Key": 554,
+          "SymbolName": "PostEQEnableState",
+          "Type": 1,
+          "SourceData": {
+            "Block": "GuitarProc",
+            "Effect": "ToneMatchGuitarFlow",
+            "Key": "554",
+            "SymbolName": "PostEQEnableState",
+            "Type": "1",
+            "PresetsFound": "UltraPlexi",
+            "Occurrences": "1"
+          }
+        },
+        {
+          "Key": 555,
+          "SymbolName": "FX1EnableState",
+          "Type": 1,
+          "SourceData": {
+            "Block": "GuitarProc",
+            "Effect": "ToneMatchGuitarFlow",
+            "Key": "555",
+            "SymbolName": "FX1EnableState",
+            "Type": "1",
+            "PresetsFound": "UltraPlexi",
+            "Occurrences": "1"
+          }
+        },
+        {
+          "Key": 556,
+          "SymbolName": "FX2EnableState",
+          "Type": 1,
+          "SourceData": {
+            "Block": "GuitarProc",
+            "Effect": "ToneMatchGuitarFlow",
+            "Key": "556",
+            "SymbolName": "FX2EnableState",
+            "Type": "1",
+            "PresetsFound": "UltraPlexi",
+            "Occurrences": "1"
+          }
+        },
+        {
+          "Key": 557,
+          "SymbolName": "FX3EnableState",
+          "Type": 1,
+          "SourceData": {
+            "Block": "GuitarProc",
+            "Effect": "ToneMatchGuitarFlow",
+            "Key": "557",
+            "SymbolName": "FX3EnableState",
+            "Type": "1",
+            "PresetsFound": "UltraPlexi",
+            "Occurrences": "1"
+          }
+        },
+        {
+          "Key": 558,
+          "SymbolName": "FX4EnableState",
+          "Type": 1,
+          "SourceData": {
+            "Block": "GuitarProc",
+            "Effect": "ToneMatchGuitarFlow",
+            "Key": "558",
+            "SymbolName": "FX4EnableState",
+            "Type": "1",
+            "PresetsFound": "UltraPlexi",
+            "Occurrences": "1"
+          }
+        },
+        {
+          "Key": 559,
+          "SymbolName": "headphoneState",
+          "Type": 1,
+          "SourceData": {
+            "Block": "GuitarProc",
+            "Effect": "ToneMatchGuitarFlow",
+            "Key": "559",
+            "SymbolName": "headphoneState",
+            "Type": "1",
+            "PresetsFound": "UltraPlexi",
+            "Occurrences": "1"
+          }
+        },
+        {
+          "Key": 560,
+          "SymbolName": "ChannelVolumeState",
+          "Type": 3,
+          "SourceData": {
+            "Block": "GuitarProc",
+            "Effect": "ToneMatchGuitarFlow",
+            "Key": "560",
+            "SymbolName": "ChannelVolumeState",
+            "Type": "3",
+            "PresetsFound": "UltraPlexi",
+            "Occurrences": "1"
+          }
+        },
+        {
+          "Key": 561,
+          "SymbolName": "GateEnableState",
+          "Type": 1,
+          "SourceData": {
+            "Block": "GuitarProc",
+            "Effect": "ToneMatchGuitarFlow",
+            "Key": "561",
+            "SymbolName": "GateEnableState",
+            "Type": "1",
+            "PresetsFound": "UltraPlexi",
+            "Occurrences": "1"
+          }
+        },
+        {
+          "Key": 562,
+          "SymbolName": "CabEnableState",
+          "Type": 1,
+          "SourceData": {
+            "Block": "GuitarProc",
+            "Effect": "ToneMatchGuitarFlow",
+            "Key": "562",
+            "SymbolName": "CabEnableState",
+            "Type": "1",
+            "PresetsFound": "UltraPlexi",
+            "Occurrences": "1"
+          }
+        },
+        {
+          "Key": 563,
+          "SymbolName": "StudioModeState",
+          "Type": 1,
+          "SourceData": {
+            "Block": "GuitarProc",
+            "Effect": "ToneMatchGuitarFlow",
+            "Key": "563",
+            "SymbolName": "StudioModeState",
+            "Type": "1",
+            "PresetsFound": "UltraPlexi",
+            "Occurrences": "1"
+          }
+        },
+        {
+          "Key": 564,
+          "SymbolName": "FX1MixTypeState",
+          "Type": 2,
+          "SourceData": {
+            "Block": "GuitarProc",
+            "Effect": "ToneMatchGuitarFlow",
+            "Key": "564",
+            "SymbolName": "FX1MixTypeState",
+            "Type": "2",
+            "PresetsFound": "UltraPlexi",
+            "Occurrences": "1"
+          }
+        },
+        {
+          "Key": 565,
+          "SymbolName": "FX2MixTypeState",
+          "Type": 2,
+          "SourceData": {
+            "Block": "GuitarProc",
+            "Effect": "ToneMatchGuitarFlow",
+            "Key": "565",
+            "SymbolName": "FX2MixTypeState",
+            "Type": "2",
+            "PresetsFound": "UltraPlexi",
+            "Occurrences": "1"
+          }
+        },
+        {
+          "Key": 566,
+          "SymbolName": "FX3MixTypeState",
+          "Type": 2,
+          "SourceData": {
+            "Block": "GuitarProc",
+            "Effect": "ToneMatchGuitarFlow",
+            "Key": "566",
+            "SymbolName": "FX3MixTypeState",
+            "Type": "2",
+            "PresetsFound": "UltraPlexi",
+            "Occurrences": "1"
+          }
+        }
+      ]
+    },
+    {
+      "Block": "Gate",
+      "Effect": "Gate",
+      "ParameterCount": 2,
+      "ObservedIn": [
+        "UltraPlexi"
+      ],
+      "Parameters": [
+        {
+          "Key": 319,
+          "SymbolName": "ThreshState",
+          "Type": 3,
+          "SourceData": {
+            "Block": "Gate",
+            "Effect": "Gate",
+            "Key": "319",
+            "SymbolName": "ThreshState",
+            "Type": "3",
+            "PresetsFound": "UltraPlexi",
+            "Occurrences": "1"
+          }
+        },
+        {
+          "Key": 231,
+          "SymbolName": "DecayState",
+          "Type": 3,
+          "SourceData": {
+            "Block": "Gate",
+            "Effect": "Gate",
+            "Key": "231",
+            "SymbolName": "DecayState",
+            "Type": "3",
+            "PresetsFound": "UltraPlexi",
+            "Occurrences": "1"
+          }
+        }
+      ]
+    },
+    {
+      "Block": "VolumePedal",
+      "Effect": "VolumePedal",
+      "ParameterCount": 3,
+      "ObservedIn": [
+        "UltraPlexi"
+      ],
+      "Parameters": [
+        {
+          "Key": 500,
+          "SymbolName": "VolumeState",
+          "Type": 3,
+          "SourceData": {
+            "Block": "VolumePedal",
+            "Effect": "VolumePedal",
+            "Key": "500",
+            "SymbolName": "VolumeState",
+            "Type": "3",
+            "PresetsFound": "UltraPlexi",
+            "Occurrences": "1"
+          }
+        },
+        {
+          "Key": 501,
+          "SymbolName": "MinVolState",
+          "Type": 3,
+          "SourceData": {
+            "Block": "VolumePedal",
+            "Effect": "VolumePedal",
+            "Key": "501",
+            "SymbolName": "MinVolState",
+            "Type": "3",
+            "PresetsFound": "UltraPlexi",
+            "Occurrences": "1"
+          }
+        },
+        {
+          "Key": 502,
+          "SymbolName": "MaxVolState",
+          "Type": 3,
+          "SourceData": {
+            "Block": "VolumePedal",
+            "Effect": "VolumePedal",
+            "Key": "502",
+            "SymbolName": "MaxVolState",
+            "Type": "3",
+            "PresetsFound": "UltraPlexi",
+            "Occurrences": "1"
+          }
+        }
+      ]
+    },
+    {
+      "Block": "Wah",
+      "Effect": "Line6Vetta",
+      "ParameterCount": 1,
+      "ObservedIn": [
+        "UltraPlexi"
+      ],
+      "Parameters": [
+        {
+          "Key": 117,
+          "SymbolName": "PedalState",
+          "Type": 3,
+          "SourceData": {
+            "Block": "Wah",
+            "Effect": "Line6Vetta",
+            "Key": "117",
+            "SymbolName": "PedalState",
+            "Type": "3",
+            "PresetsFound": "UltraPlexi",
+            "Occurrences": "1"
+          }
+        }
+      ]
+    },
+    {
+      "Block": "FX1",
+      "Effect": "AutoSwell",
+      "ParameterCount": 2,
+      "ObservedIn": [
+        "UltraPlexi"
+      ],
+      "Parameters": [
+        {
+          "Key": 240,
+          "SymbolName": "RampState",
+          "Type": 3,
+          "SourceData": {
+            "Block": "FX1",
+            "Effect": "AutoSwell",
+            "Key": "240",
+            "SymbolName": "RampState",
+            "Type": "3",
+            "PresetsFound": "UltraPlexi",
+            "Occurrences": "1"
+          }
+        },
+        {
+          "Key": 142,
+          "SymbolName": "DepthState",
+          "Type": 3,
+          "SourceData": {
+            "Block": "FX1",
+            "Effect": "AutoSwell",
+            "Key": "142",
+            "SymbolName": "DepthState",
+            "Type": "3",
+            "PresetsFound": "UltraPlexi",
+            "Occurrences": "1"
+          }
+        }
+      ]
+    },
+    {
+      "Block": "FX2",
+      "Effect": "SeismicSynth",
+      "ParameterCount": 2,
+      "ObservedIn": [
+        "UltraPlexi"
+      ],
+      "Parameters": [
+        {
+          "Key": 258,
+          "SymbolName": "waveState",
+          "Type": 3,
+          "SourceData": {
+            "Block": "FX2",
+            "Effect": "SeismicSynth",
+            "Key": "258",
+            "SymbolName": "waveState",
+            "Type": "3",
+            "PresetsFound": "UltraPlexi",
+            "Occurrences": "1"
+          }
+        },
+        {
+          "Key": 226,
+          "SymbolName": "MixState",
+          "Type": 3,
+          "SourceData": {
+            "Block": "FX2",
+            "Effect": "SeismicSynth",
+            "Key": "226",
+            "SymbolName": "MixState",
+            "Type": "3",
+            "PresetsFound": "UltraPlexi",
+            "Occurrences": "1"
+          }
+        }
+      ]
+    },
+    {
+      "Block": "FX3",
+      "Effect": "PODPurpleX",
+      "ParameterCount": 5,
+      "ObservedIn": [
+        "UltraPlexi"
+      ],
+      "Parameters": [
+        {
+          "Key": 149,
+          "SymbolName": "TimeState",
+          "Type": 3,
+          "SourceData": {
+            "Block": "FX3",
+            "Effect": "PODPurpleX",
+            "Key": "149",
+            "SymbolName": "TimeState",
+            "Type": "3",
+            "PresetsFound": "UltraPlexi",
+            "Occurrences": "1"
+          }
+        },
+        {
+          "Key": 142,
+          "SymbolName": "DepthState",
+          "Type": 3,
+          "SourceData": {
+            "Block": "FX3",
+            "Effect": "PODPurpleX",
+            "Key": "142",
+            "SymbolName": "DepthState",
+            "Type": "3",
+            "PresetsFound": "UltraPlexi",
+            "Occurrences": "1"
+          }
+        },
+        {
+          "Key": 12,
+          "SymbolName": "BassState",
+          "Type": 3,
+          "SourceData": {
+            "Block": "FX3",
+            "Effect": "PODPurpleX",
+            "Key": "12",
+            "SymbolName": "BassState",
+            "Type": "3",
+            "PresetsFound": "UltraPlexi",
+            "Occurrences": "1"
+          }
+        },
+        {
+          "Key": 14,
+          "SymbolName": "TrebleState",
+          "Type": 3,
+          "SourceData": {
+            "Block": "FX3",
+            "Effect": "PODPurpleX",
+            "Key": "14",
+            "SymbolName": "TrebleState",
+            "Type": "3",
+            "PresetsFound": "UltraPlexi",
+            "Occurrences": "1"
+          }
+        },
+        {
+          "Key": 143,
+          "SymbolName": "SyncSelectState",
+          "Type": 2,
+          "SourceData": {
+            "Block": "FX3",
+            "Effect": "PODPurpleX",
+            "Key": "143",
+            "SymbolName": "SyncSelectState",
+            "Type": "2",
+            "PresetsFound": "UltraPlexi",
+            "Occurrences": "1"
+          }
+        }
+      ]
+    },
+    {
+      "Block": "FX4",
+      "Effect": "MediumHall",
+      "ParameterCount": 3,
+      "ObservedIn": [
+        "UltraPlexi"
+      ],
+      "Parameters": [
+        {
+          "Key": 231,
+          "SymbolName": "DecayState",
+          "Type": 3,
+          "SourceData": {
+            "Block": "FX4",
+            "Effect": "MediumHall",
+            "Key": "231",
+            "SymbolName": "DecayState",
+            "Type": "3",
+            "PresetsFound": "UltraPlexi",
+            "Occurrences": "1"
+          }
+        },
+        {
+          "Key": 302,
+          "SymbolName": "PreDelayState",
+          "Type": 3,
+          "SourceData": {
+            "Block": "FX4",
+            "Effect": "MediumHall",
+            "Key": "302",
+            "SymbolName": "PreDelayState",
+            "Type": "3",
+            "PresetsFound": "UltraPlexi",
+            "Occurrences": "1"
+          }
+        },
+        {
+          "Key": 181,
+          "SymbolName": "ToneState",
+          "Type": 3,
+          "SourceData": {
+            "Block": "FX4",
+            "Effect": "MediumHall",
+            "Key": "181",
+            "SymbolName": "ToneState",
+            "Type": "3",
+            "PresetsFound": "UltraPlexi",
+            "Occurrences": "1"
+          }
+        }
+      ]
+    },
+    {
+      "Block": "Amp",
+      "Effect": "Line6Sparkle",
+      "ParameterCount": 5,
+      "ObservedIn": [
+        "UltraPlexi"
+      ],
+      "Parameters": [
+        {
+          "Key": 12,
+          "SymbolName": "BassState",
+          "Type": 3,
+          "SourceData": {
+            "Block": "Amp",
+            "Effect": "Line6Sparkle",
+            "Key": "12",
+            "SymbolName": "BassState",
+            "Type": "3",
+            "PresetsFound": "UltraPlexi",
+            "Occurrences": "1"
+          }
+        },
+        {
+          "Key": 13,
+          "SymbolName": "MidState",
+          "Type": 3,
+          "SourceData": {
+            "Block": "Amp",
+            "Effect": "Line6Sparkle",
+            "Key": "13",
+            "SymbolName": "MidState",
+            "Type": "3",
+            "PresetsFound": "UltraPlexi",
+            "Occurrences": "1"
+          }
+        },
+        {
+          "Key": 14,
+          "SymbolName": "TrebleState",
+          "Type": 3,
+          "SourceData": {
+            "Block": "Amp",
+            "Effect": "Line6Sparkle",
+            "Key": "14",
+            "SymbolName": "TrebleState",
+            "Type": "3",
+            "PresetsFound": "UltraPlexi",
+            "Occurrences": "1"
+          }
+        },
+        {
+          "Key": 22,
+          "SymbolName": "DriveState",
+          "Type": 3,
+          "SourceData": {
+            "Block": "Amp",
+            "Effect": "Line6Sparkle",
+            "Key": "22",
+            "SymbolName": "DriveState",
+            "Type": "3",
+            "PresetsFound": "UltraPlexi",
+            "Occurrences": "1"
+          }
+        },
+        {
+          "Key": 16,
+          "SymbolName": "PresenceState",
+          "Type": 3,
+          "SourceData": {
+            "Block": "Amp",
+            "Effect": "Line6Sparkle",
+            "Key": "16",
+            "SymbolName": "PresenceState",
+            "Type": "3",
+            "PresetsFound": "UltraPlexi",
+            "Occurrences": "1"
+          }
+        }
+      ]
+    },
+    {
+      "Block": "Air",
+      "Effect": "TNGAIRReflections",
+      "ParameterCount": 1,
+      "ObservedIn": [
+        "UltraPlexi"
+      ],
+      "Parameters": [
+        {
+          "Key": 9,
+          "SymbolName": "LevelState",
+          "Type": 3,
+          "SourceData": {
+            "Block": "Air",
+            "Effect": "TNGAIRReflections",
+            "Key": "9",
+            "SymbolName": "LevelState",
+            "Type": "3",
+            "PresetsFound": "UltraPlexi",
+            "Occurrences": "1"
+          }
+        }
+      ]
+    },
+    {
+      "Block": "LiveCab",
+      "Effect": "NoCab4x12",
+      "ParameterCount": 0,
+      "ObservedIn": [
+        "UltraPlexi"
+      ],
+      "Parameters": []
+    },
+    {
+      "Block": "StudioCab",
+      "Effect": "4x12Green25sStudio57OnAxis",
+      "ParameterCount": 0,
+      "ObservedIn": [
+        "UltraPlexi"
+      ],
+      "Parameters": []
+    },
+    {
+      "Block": "PostComp",
+      "Effect": "SharcPodFixedComp",
+      "ParameterCount": 2,
+      "ObservedIn": [
+        "UltraPlexi"
+      ],
+      "Parameters": [
+        {
+          "Key": 382,
+          "SymbolName": "Thresh/GState",
+          "Type": 3,
+          "SourceData": {
+            "Block": "PostComp",
+            "Effect": "SharcPodFixedComp",
+            "Key": "382",
+            "SymbolName": "Thresh/GState",
+            "Type": "3",
+            "PresetsFound": "UltraPlexi",
+            "Occurrences": "1"
+          }
+        },
+        {
+          "Key": 15,
+          "SymbolName": "GainState",
+          "Type": 3,
+          "SourceData": {
+            "Block": "PostComp",
+            "Effect": "SharcPodFixedComp",
+            "Key": "15",
+            "SymbolName": "GainState",
+            "Type": "3",
+            "PresetsFound": "UltraPlexi",
+            "Occurrences": "1"
+          }
+        }
+      ]
+    },
+    {
+      "Block": "PostEQ",
+      "Effect": "ParaGraphic4_band",
+      "ParameterCount": 8,
+      "ObservedIn": [
+        "UltraPlexi"
+      ],
+      "Parameters": [
+        {
+          "Key": 385,
+          "SymbolName": "LowState",
+          "Type": 3,
+          "SourceData": {
+            "Block": "PostEQ",
+            "Effect": "ParaGraphic4_band",
+            "Key": "385",
+            "SymbolName": "LowState",
+            "Type": "3",
+            "PresetsFound": "UltraPlexi",
+            "Occurrences": "1"
+          }
+        },
+        {
+          "Key": 386,
+          "SymbolName": "gainState",
+          "Type": 3,
+          "SourceData": {
+            "Block": "PostEQ",
+            "Effect": "ParaGraphic4_band",
+            "Key": "386",
+            "SymbolName": "gainState",
+            "Type": "3",
+            "PresetsFound": "UltraPlexi",
+            "Occurrences": "1"
+          }
+        },
+        {
+          "Key": 387,
+          "SymbolName": "LMidState",
+          "Type": 3,
+          "SourceData": {
+            "Block": "PostEQ",
+            "Effect": "ParaGraphic4_band",
+            "Key": "387",
+            "SymbolName": "LMidState",
+            "Type": "3",
+            "PresetsFound": "UltraPlexi",
+            "Occurrences": "1"
+          }
+        },
+        {
+          "Key": 388,
+          "SymbolName": "gain.1State",
+          "Type": 3,
+          "SourceData": {
+            "Block": "PostEQ",
+            "Effect": "ParaGraphic4_band",
+            "Key": "388",
+            "SymbolName": "gain.1State",
+            "Type": "3",
+            "PresetsFound": "UltraPlexi",
+            "Occurrences": "1"
+          }
+        },
+        {
+          "Key": 389,
+          "SymbolName": "HMidState",
+          "Type": 3,
+          "SourceData": {
+            "Block": "PostEQ",
+            "Effect": "ParaGraphic4_band",
+            "Key": "389",
+            "SymbolName": "HMidState",
+            "Type": "3",
+            "PresetsFound": "UltraPlexi",
+            "Occurrences": "1"
+          }
+        },
+        {
+          "Key": 15,
+          "SymbolName": "GainState",
+          "Type": 3,
+          "SourceData": {
+            "Block": "PostEQ",
+            "Effect": "ParaGraphic4_band",
+            "Key": "15",
+            "SymbolName": "GainState",
+            "Type": "3",
+            "PresetsFound": "UltraPlexi",
+            "Occurrences": "1"
+          }
+        },
+        {
+          "Key": 390,
+          "SymbolName": "HiState",
+          "Type": 3,
+          "SourceData": {
+            "Block": "PostEQ",
+            "Effect": "ParaGraphic4_band",
+            "Key": "390",
+            "SymbolName": "HiState",
+            "Type": "3",
+            "PresetsFound": "UltraPlexi",
+            "Occurrences": "1"
+          }
+        },
+        {
+          "Key": 391,
+          "SymbolName": "gain.2State",
+          "Type": 3,
+          "SourceData": {
+            "Block": "PostEQ",
+            "Effect": "ParaGraphic4_band",
+            "Key": "391",
+            "SymbolName": "gain.2State",
+            "Type": "3",
+            "PresetsFound": "UltraPlexi",
+            "Occurrences": "1"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -799,6 +799,13 @@ class AmplifiBluetoothManager(private val context: Context) {
 
     /** Write bytes to a service's stream, respecting the MTU and the amp's flow-control credit. */
     private suspend fun streamWrite(svc: Service, data: ByteArray, timeoutMs: Long = 10_000): Boolean {
+        // Enforce the same read-only policy at the lowest application transport boundary.
+        // This protects against future callers bypassing call(); only the fixed Librarian
+        // hello is permitted as a non-command payload.
+        if (!AmplifiProtocol.isValidatedReadOnlyStreamPayload(svc.aux, data)) {
+            Log.w(TAG, "blocked unvalidated service payload: aux=0x%04x bytes=%d".format(svc.aux, data.size))
+            return false
+        }
         var off = 0
         val deadline = now() + timeoutMs
         while (off < data.size) {

@@ -8,6 +8,13 @@ on:
       - 'tools/**'
       - '!tools/windows/**'
       - '.github/workflows/build-apk.yml'
+  pull_request:
+    branches: [main, master]
+    paths:
+      - 'android/**'
+      - 'tools/**'
+      - '!tools/windows/**'
+      - '.github/workflows/build-apk.yml'
 
 concurrency:
   group: android-build-${{ github.ref }}

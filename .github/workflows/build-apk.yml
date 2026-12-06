@@ -71,6 +71,10 @@ jobs:
           name: amplifree-graphic-debug-apk
           path: android/app/build/outputs/apk/debug/*.apk
       - uses: actions/upload-artifact@v4
+        with:
+          name: amplifree-graphic-release-apk
+          path: android/app/build/outputs/apk/release/*.apk
+      - uses: actions/upload-artifact@v4
         if: failure()
         with:
           name: build-reports

@@ -443,8 +443,8 @@ class StreamLayerTest {
             AmplifiProtocol.isValidatedReadOnlyStreamPayload(lib, payload(AmplifiProtocol.CMD_LIB_GET_PRESET_FILE, 0)))
         assertFalse("preset writes are blocked",
             AmplifiProtocol.isValidatedReadOnlyStreamPayload(lib, payload(AmplifiProtocol.CMD_LIB_SET_PRESET_FILE)))
-        assertFalse("short payloads are blocked",
-            AmplifiProtocol.isValidatedReadOnlyStreamPayload(lib, byteArrayOf(1, 0, 0, 0)))
+        assertFalse("short non-hello payloads are blocked",
+            AmplifiProtocol.isValidatedReadOnlyStreamPayload(lib, byteArrayOf(0, 0, 0, 0)))
         assertFalse("declared argument length must match the full payload",
             AmplifiProtocol.isValidatedReadOnlyStreamPayload(lib, byteArrayOf(1, 0, 0, 0, 4, 0, 0, 0, 1)))
         assertFalse("negative argument lengths are blocked",

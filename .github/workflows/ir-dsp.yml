@@ -4,6 +4,8 @@ on:
   pull_request:
     paths:
       - "src/AmpAll.Ir.Dsp/**"
+      - "src/AmpAll.Ir.Audio.Windows/**"
+      - "tests/ir-audio-selftest/**"
       - "tests/ir-dsp-selftest/**"
       - ".github/workflows/ir-dsp.yml"
   push:
@@ -24,5 +26,7 @@ jobs:
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
+      - name: Build Windows audio host without opening devices
+        run: dotnet build --configuration Release src/AmpAll.Ir.Audio.Windows/AmpAll.Ir.Audio.Windows.csproj
       - name: Run deterministic DSP self-tests
         run: dotnet run --configuration Release --project tests/ir-dsp-selftest/ir-dsp-selftest.csproj

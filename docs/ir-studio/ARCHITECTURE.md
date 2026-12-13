@@ -1,0 +1,141 @@
+# AmpAll IR Studio — arquitetura e plano de implementação
+
+Status: proposta técnica; implementação DSP e roteamento físico ainda não iniciados.
+Escopo: Windows, processamento local em tempo real, sem depender de nuvem.
+
+## 1. Objetivo
+
+Adicionar ao ecossistema AmpAll um módulo Windows independente para carregar respostas ao impulso (IRs) de gabinetes/alto-falantes/microfones e processar áudio em tempo real. O módulo poderá associar uma IR e seus parâmetros a um preset local do AmpAll.
+
+O motor IR não roda dentro do AMPLIFi 75 e não altera firmware, presets armazenados, parâmetros ou memória do amplificador.
+
+## 2. Separação de responsabilidades
+
+- **AmpAll Windows (.NET Framework 4.8):** continua responsável pela gestão local de presets, edição binária e comunicação de controle já existente.
+- **AmpAll IR Studio (processo Windows independente):** responsável por dispositivos de áudio, captura/reprodução, DSP e biblioteca de IR.
+- **Contrato de integração:** metadados JSON versionados para associar preset local, arquivo IR e parâmetros de processamento. Não compartilhar handles de áudio nem acoplar o DSP ao legado WinForms.
+- **Android:** pode futuramente ler/exibir os metadados de associação, mas não executa o motor de áudio Windows.
+
+## 3. Roteamento de áudio — hipótese a validar
+
+Rota pretendida para o primeiro protótipo:
+AMPLIFi USB Capture → input buffer → IR/DSP → output buffer → AMPLIFi USB Playback.
+
+Os descritores USB conhecidos indicam áudio estéreo PCM 24-bit IN/OUT; a documentação do fabricante descreve USB como interface estéreo de gravação/reprodução. Isso não prova que a captura disponibilize um sinal de guitarra seco, pré-cabinet ou adequado para receber uma IR.
+
+**Não assumir que a rota acima produzirá o resultado tonal correto.** Se a captura já contiver amp/cabinet/efeitos, aplicar uma IR poderá duplicar a simulação de gabinete. O primeiro teste físico deverá apenas identificar dispositivos, formatos e fluxo, com monitoramento em volume baixo e sem enviar comandos de controle. O teste de áudio só ocorrerá após autorização expressa do usuário.
+
+Alternativa caso o USB da AMPLIFi não forneça o ponto de sinal necessário: interface de áudio externa com entrada de instrumento, usando a AMPLIFi apenas como destino de monitoração quando tecnicamente adequado.
+
+## 4. Arquitetura proposta
+
+### Camadas
+
+1. **Audio I/O:** enumeração de endpoints; seleção explícita de captura e renderização; negociação de taxa, canais, formato e tamanho de buffer. WASAPI compartilhado como primeira opção; ASIO poderá ser avaliado se o driver Line 6 e a latência justificarem.
+2. **Realtime pipeline:** callback sem alocação, sem I/O de disco, sem locks prolongados e sem logging síncrono. Buffers pré-alocados e troca atômica de configuração.
+3. **DSP chain:** ganho de entrada → filtros opcionais → convolução IR → ganho de saída/limiter de segurança. A ordem final poderá ser configurável, mas deve ser documentada por preset.
+4. **IR loader:** leitura WAV fora do callback, validação de PCM/IEEE float, mono/estéreo, taxa de amostragem, número de frames e tamanho máximo; resampling offline ao carregar, se necessário.
+5. **Preset metadata:** JSON local versionado; caminhos relativos dentro da biblioteca; hash SHA-256 da IR para detectar substituições; preservar arquivos de preset originais.
+6. **UI:** seleção de dispositivo, medidor de entrada/saída, mute/bypass, nível, filtros low/high cut, seleção IR, latência/buffer e status de clipping.
+
+### Bibliotecas e runtime
+
+- Aplicação separada em .NET 10 para compatibilidade com o SDK Windows já disponível no ambiente de desenvolvimento.
+- Avaliar NAudio para WASAPI e dispositivos; fixar versão somente após validar compatibilidade, licença e APIs necessárias.
+- DSP de convolução isolado em biblioteca própria com interface independente do backend de áudio.
+- Não introduzir dependência de DAW ou plugin VST como requisito para o modo standalone.
+
+## 5. Convolução e desempenho
+
+- Protótipo inicial: convolução FIR direta para IRs curtas e testes determinísticos offline.
+- Caminho de produção: convolução particionada FFT (overlap-save ou overlap-add), com partições e buffers ajustados para latência previsível.
+- O carregamento, parsing, resampling e preparação FFT acontecem fora do callback de áudio.
+- Troca de IR deve preparar o novo estado em thread de trabalho e efetuar a troca em fronteira segura de bloco; nunca liberar buffers ainda usados pelo callback.
+- Testes com sinais impulso, silêncio, seno, ruído determinístico e IR delta para validar resposta, ganho, canais e ausência de NaN/Infinity.
+- Medir tempo máximo por bloco, underruns, xruns e latência estimada; não prometer latência baixa antes de medir no PC/driver reais.
+
+## 6. Formatos e limites iniciais
+
+- Entrada: WAV PCM 16/24/32-bit ou IEEE float 32-bit.
+- IR mono ou estéreo; mono poderá ser aplicado aos dois canais, com regra explícita de roteamento.
+- Taxas de arquivo diferentes da taxa de áudio serão convertidas durante o carregamento.
+- Limite de duração e tamanho do arquivo configurável e validado antes de alocar memória.
+- Rejeitar arquivos truncados, formatos inconsistentes e conteúdo não finito.
+- Biblioteca local organizada por fabricante/modelo de gabinete/microfone, com tags livres; não redistribuir IRs protegidas sem licença.
+
+## 7. Contrato de metadados local (rascunho)
+
+Exemplo ilustrativo:
+
+```json
+{
+  "schemaVersion": 1,
+  "presetId": "local-preset-id",
+  "ir": {
+    "relativePath": "IRs/Example/4x12-sm57.wav",
+    "sha256": "hash-do-arquivo",
+    "mix": 1.0,
+    "inputGainDb": 0.0,
+    "outputGainDb": 0.0,
+    "lowCutHz": 70,
+    "highCutHz": 12000
+  }
+}
+```
+
+O exemplo não representa uma IR incluída. Caminhos devem ser relativos à biblioteca do usuário; nenhuma IR será baixada automaticamente. Ausência ou hash divergente deve resultar em aviso e bypass seguro, nunca em substituição silenciosa.
+
+## 8. Segurança e experiência de uso
+
+- Inicialização em mute/bypass até o usuário selecionar dispositivos e habilitar áudio.
+- Nunca selecionar automaticamente um endpoint desconhecido.
+- Proteção contra feedback: alertar quando captura e saída apontarem para caminhos de loopback potencialmente recursivos.
+- Detectar clipping e permitir mute imediato.
+- Não abrir portas Bluetooth/SPP nem chamar comandos Editor/Librarian.
+- Não carregar, salvar, renomear ou modificar presets no hardware.
+- Nenhum teste físico automático em CI.
+
+## 9. Plano de trabalho
+
+### Fase A — especificação e testes offline
+- Definir contrato de metadados e validação WAV.
+- Criar biblioteca DSP sem dependência de hardware.
+- Implementar convolução de referência e testes com sinais sintéticos.
+- Testar mono/estéreo, canais, limites, IR inválida, hash e bypass.
+
+### Fase B — host de áudio Windows
+- Criar aplicação .NET 10 independente.
+- Enumerar endpoints sem iniciar streaming.
+- Implementar captura/reprodução com seleção manual, mute inicial e buffers.
+- Adicionar testes de integração com dispositivos virtuais/loopback, sem AMPLIFi.
+
+### Fase C — validação física assistida
+- Somente com autorização expressa do usuário.
+- Confirmar formato e direção de captura/reprodução.
+- Determinar se a captura é dry, pré-cabinet ou já processada.
+- Medir latência, estabilidade e comportamento de monitoramento.
+- Não enviar comandos de controle nem alterar presets do amplificador.
+
+### Fase D — integração AmpAll
+- Adicionar associação IR a presets locais por metadados.
+- Preservar compatibilidade com presets existentes e importação/exportação.
+- Documentar claramente que a associação IR é executada pelo PC e não gravada no amplificador.
+
+## 10. Critérios para considerar o protótipo pronto
+
+- Testes offline DSP aprovados e reproduzíveis.
+- WAV inválido ou excessivo é rejeitado sem crash.
+- Troca de IR não bloqueia o callback nem causa acesso a memória liberada.
+- Bypass/mute funciona imediatamente.
+- O estado de áudio é visível e os dispositivos são escolhidos explicitamente.
+- Nenhuma operação de controle ou gravação de preset no hardware faz parte do produto IR Studio.
+
+## 11. Questões em aberto
+
+1. O driver Line 6 publica endpoints WASAPI/ASIO adequados para captura e renderização simultâneas no mesmo dispositivo?
+2. Qual sinal está presente na captura USB: seco, processado, ou mistura?
+3. A monitoração pelo próprio AMPLIFi causa retorno/duplicação de áudio?
+4. Qual tamanho de buffer entrega estabilidade aceitável no PC do usuário?
+5. A primeira versão deve incluir apenas IR de gabinete ou também permitir IRs de sala/reverb?
+
+Estas questões não bloqueiam os testes DSP offline, mas bloqueiam a promessa de uma rota USB final e a validação tonal.

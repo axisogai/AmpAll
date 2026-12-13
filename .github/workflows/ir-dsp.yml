@@ -28,5 +28,7 @@ jobs:
           dotnet-version: 10.0.x
       - name: Build Windows audio host without opening devices
         run: dotnet build --configuration Release src/AmpAll.Ir.Audio.Windows/AmpAll.Ir.Audio.Windows.csproj
+      - name: Run offline audio host self-tests
+        run: dotnet run --configuration Release --project tests/ir-audio-selftest/ir-audio-selftest.csproj
       - name: Run deterministic DSP self-tests
         run: dotnet run --configuration Release --project tests/ir-dsp-selftest/ir-dsp-selftest.csproj

@@ -115,7 +115,8 @@ O exemplo não representa uma IR incluída. Caminhos devem ser relativos à bibl
 - Inicialização em mute/bypass até o usuário selecionar dispositivos e habilitar áudio.
 - Nunca selecionar automaticamente um endpoint desconhecido.
 - Proteção contra feedback: alertar quando captura e saída apontarem para caminhos de loopback potencialmente recursivos.
-- Detectar clipping e permitir mute imediato.
+- Exibir picos de entrada e saída; o teto digital atual limita a saída a ±0,98.
+- Adicionar detecção/aviso de rotas de loopback e realimentação antes da validação física (ainda pendente).
 - Não abrir portas Bluetooth/SPP nem chamar comandos Editor/Librarian.
 - Não carregar, salvar, renomear ou modificar presets no hardware.
 - Nenhum teste físico automático em CI.

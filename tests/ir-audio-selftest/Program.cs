@@ -70,6 +70,21 @@ Run("render provider emits queued samples only after explicit unmute", () =>
     AssertSequence([0.25f, -0.25f, 0.5f, -0.5f], MemoryMarshal.Cast<byte, float>(bytes));
 });
 
+
+Run("render provider applies output gain and clamps unsafe peaks", () =>
+{
+    var ring = new StereoFloatFrameRingBuffer(4);
+    var provider = new StereoFloatWaveProvider(ring, 48_000);
+    provider.SetMuted(false);
+    provider.SetOutputGain(1f);
+    ring.Write([2f, -2f, 0.5f, -0.5f]);
+    var bytes = new byte[16];
+    provider.Read(bytes.AsSpan());
+    AssertSequence([0.98f, -0.98f, 0.5f, -0.5f], MemoryMarshal.Cast<byte, float>(bytes));
+    AssertThrows<ArgumentOutOfRangeException>(() => provider.SetOutputGain(float.NaN));
+    AssertThrows<ArgumentOutOfRangeException>(() => provider.SetOutputGain(1.1f));
+});
+
 Console.WriteLine($"\n{passed} offline audio self-tests passed.");
 
 void Run(string name, Action test)

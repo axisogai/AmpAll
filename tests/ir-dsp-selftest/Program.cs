@@ -134,6 +134,68 @@ Run("non-finite float WAV sample is rejected", () =>
 Run("WAV data size limit is enforced", () =>
     AssertThrows<InvalidDataException>(() => WaveReader.Read(BuildWave(1, 16, 44_100, [0, 0]), maximumDataBytes: 1)));
 
+
+Run("IR library accepts a WAV with matching SHA-256 and metadata", () =>
+{
+    WithTempDirectory(root =>
+    {
+        var wav = BuildWave(1, 16, 44_100, [0, 0]);
+        File.WriteAllBytes(Path.Combine(root, "cab.wav"), wav);
+        var index = ReadSingleEntryIndex("cab.wav", Convert.ToHexString(SHA256.HashData(wav)), frames: 1);
+        AssertEqual(IrLibraryEntryStatus.Valid, IrLibraryIndexReader.ValidateFiles(index, root).Single().Status);
+    });
+});
+Run("IR library rejects path traversal", () =>
+{
+    WithTempDirectory(root =>
+    {
+        var index = ReadSingleEntryIndex("../outside.wav", new string('A', 64), frames: 1);
+        AssertEqual(IrLibraryEntryStatus.UnsafePath, IrLibraryIndexReader.ValidateFiles(index, root).Single().Status);
+    });
+});
+Run("IR library reports missing WAV without creating files", () =>
+{
+    WithTempDirectory(root =>
+    {
+        var index = ReadSingleEntryIndex("missing.wav", new string('A', 64), frames: 1);
+        AssertEqual(IrLibraryEntryStatus.MissingFile, IrLibraryIndexReader.ValidateFiles(index, root).Single().Status);
+        AssertEqual(false, File.Exists(Path.Combine(root, "missing.wav")));
+    });
+});
+Run("IR library rejects a modified WAV by SHA-256", () =>
+{
+    WithTempDirectory(root =>
+    {
+        var wav = BuildWave(1, 16, 44_100, [0, 0]);
+        File.WriteAllBytes(Path.Combine(root, "cab.wav"), wav);
+        var index = ReadSingleEntryIndex("cab.wav", new string('A', 64), frames: 1);
+        AssertEqual(IrLibraryEntryStatus.HashMismatch, IrLibraryIndexReader.ValidateFiles(index, root).Single().Status);
+    });
+});
+Run("IR library rejects unsupported schema version", () =>
+{
+    var json = JsonSerializer.SerializeToUtf8Bytes(new { schemaVersion = 2, libraryId = "local", entries = Array.Empty<object>() });
+    AssertThrows<InvalidDataException>(() => IrLibraryIndexReader.Read(json));
+});
+Run("IR library rejects duplicate entry IDs", () =>
+{
+    var entry = new { id = "same", name = "Cab", relativePath = "cab.wav", sha256 = new string('A', 64), sampleRate = 44_100, channels = 1, frames = 1 };
+    var json = JsonSerializer.SerializeToUtf8Bytes(new { schemaVersion = 1, libraryId = "local", entries = new[] { entry, entry } });
+    AssertThrows<InvalidDataException>(() => IrLibraryIndexReader.Read(json));
+});
+Run("IR library reports WAV metadata mismatch", () =>
+{
+    WithTempDirectory(root =>
+    {
+        var wav = BuildWave(1, 16, 44_100, [0, 0]);
+        File.WriteAllBytes(Path.Combine(root, "cab.wav"), wav);
+        var index = ReadSingleEntryIndex("cab.wav", Convert.ToHexString(SHA256.HashData(wav)), frames: 2);
+        AssertEqual(IrLibraryEntryStatus.MetadataMismatch, IrLibraryIndexReader.ValidateFiles(index, root).Single().Status);
+    });
+});
+Run("IR library rejects malformed JSON", () =>
+    AssertThrows<JsonException>(() => IrLibraryIndexReader.Read("{not-json"u8)));
+
 Console.WriteLine($"\n{passed} offline self-tests passed.");
 
 void Run(string name, Action test)

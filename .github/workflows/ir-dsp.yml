@@ -1,0 +1,28 @@
+name: IR DSP offline self-tests
+
+on:
+  pull_request:
+    paths:
+      - "src/AmpAll.Ir.Dsp/**"
+      - "tests/ir-dsp-selftest/**"
+      - ".github/workflows/ir-dsp.yml"
+  push:
+    branches:
+      - main
+      - "feature/ir-studio-architecture"
+    paths:
+      - "src/AmpAll.Ir.Dsp/**"
+      - "tests/ir-dsp-selftest/**"
+      - ".github/workflows/ir-dsp.yml"
+
+jobs:
+  dsp-selftest:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Run deterministic DSP self-tests
+        run: dotnet run --configuration Release --project tests/ir-dsp-selftest/ir-dsp-selftest.csproj

@@ -196,6 +196,64 @@ Run("IR library reports WAV metadata mismatch", () =>
 Run("IR library rejects malformed JSON", () =>
     AssertThrows<JsonException>(() => IrLibraryIndexReader.Read("{not-json"u8)));
 
+
+Run("partitioned FFT matches direct FIR across partitions and irregular chunks", () =>
+{
+    const int blockSize = 64;
+    var random = new Random(7319);
+    var impulse = new float[317];
+    var input = new float[2_113];
+    for (var i = 0; i < impulse.Length; i++)
+        impulse[i] = (float)(random.NextDouble() * 0.2 - 0.1);
+    for (var i = 0; i < input.Length; i++)
+        input[i] = (float)(random.NextDouble() * 2.0 - 1.0);
+
+    var reference = new FirConvolver(impulse);
+    var expected = new float[input.Length];
+    reference.Process(input, expected);
+
+    var fft = new PartitionedFftConvolver(impulse, blockSize);
+    var actual = new float[input.Length];
+    var chunkSizes = new[] { 13, 97, 64, 211, 5, 128, 333, 64, 512, 686 };
+    var position = 0;
+    var chunkIndex = 0;
+    while (position < input.Length)
+    {
+        var count = Math.Min(chunkSizes[chunkIndex++ % chunkSizes.Length], input.Length - position);
+        fft.Process(input.AsSpan(position, count), actual.AsSpan(position, count));
+        position += count;
+    }
+
+    for (var i = 0; i < actual.Length; i++)
+    {
+        var delayedExpected = i < blockSize ? 0f : expected[i - blockSize];
+        if (MathF.Abs(delayedExpected - actual[i]) > 2e-4f)
+            throw new InvalidOperationException($"FFT mismatch at {i}: expected {delayedExpected}, got {actual[i]}.");
+    }
+});
+
+Run("partitioned FFT reset clears pending input and convolution history", () =>
+{
+    var fft = new PartitionedFftConvolver([1f, 0.5f, 0.25f], blockSize: 32);
+    var first = new float[32];
+    first[0] = 1f;
+    var output = new float[32];
+    fft.Process(first, output);
+    fft.Reset();
+
+    var zeros = new float[96];
+    var afterReset = new float[96];
+    fft.Process(zeros, afterReset);
+    AssertSequence(new float[96], afterReset);
+});
+
+Run("partitioned FFT validates block size and finite input", () =>
+{
+    AssertThrows<ArgumentOutOfRangeException>(() => _ = new PartitionedFftConvolver([1f], blockSize: 48));
+    var fft = new PartitionedFftConvolver([1f], blockSize: 32);
+    AssertThrows<ArgumentException>(() => fft.Process([float.NaN], new float[1]));
+});
+
 Console.WriteLine($"\n{passed} offline self-tests passed.");
 
 void Run(string name, Action test)

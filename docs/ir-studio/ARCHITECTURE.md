@@ -50,9 +50,9 @@ Alternativa caso o USB da AMPLIFi não forneça o ponto de sinal necessário: in
 - Implementado: `FirConvolver` como referência FIR direta e `PartitionedFftConvolver` mono com FFT particionada uniforme e overlap-save.
 - O convolver FFT aceita blocos de 32 a 2.048 amostras (potências de dois), IRs até 1.048.576 taps e declara latência fixa igual ao tamanho do bloco. O padrão inicial é 256 amostras (aprox. 5,8 ms a 44,1 kHz), sem incluir buffers do driver/dispositivo.
 - `Process` usa buffers pré-alocados e não cria objetos/arrays por chamada; parsing WAV, validação SHA-256 e preparação das partições FFT ocorrem fora do processamento de áudio.
-- A implementação atual é mono. O processamento estéreo existente continua sendo a referência FIR dual-mono; a versão FFT estéreo ainda precisa de integração e testes específicos.
+- `StereoPartitionedFftConvolver` também está implementado: mantém dois motores independentes, duplica IR mono para L/R ou separa canais de IR estéreo. Continua sendo dual-mono, não uma matriz 2x2 de crossfeed.
 - Troca de IR deve preparar o novo estado em thread de trabalho e efetuar a troca em fronteira segura de bloco; nunca liberar buffers ainda usados pelo callback.
-- CI executa 29 testes offline determinísticos, incluindo comparação da FFT particionada com a FIR direta em IRs multi-partição e blocos de entrada irregulares, reset, validação de índice, SHA-256 e WAV.
+- CI executa 32 testes offline determinísticos, incluindo comparação da FFT particionada mono/estéreo com a FIR direta em IRs multi-partição e comprimentos de partição de fronteira, blocos irregulares, reset, ausência de alocações gerenciadas no `Process`, validação de índice, SHA-256 e WAV.
 - Próxima validação de desempenho: benchmark por tamanho de bloco e comprimento de IR, com medição do tempo máximo por bloco e comparação com o orçamento temporal. Os resultados ainda não certificam operação em tempo real.
 - Medir underruns, xruns e latência real apenas no host e no PC/driver finais; não prometer latência baixa antes dessas medições.
 

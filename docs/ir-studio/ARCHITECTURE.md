@@ -41,7 +41,7 @@ Alternativa caso o USB da AMPLIFi não forneça o ponto de sinal necessário: in
 ### Bibliotecas e runtime
 
 - Aplicação separada em .NET 10 para compatibilidade com o SDK Windows já disponível no ambiente de desenvolvimento.
-- NAudio 3.3.0 está fixado no projeto Windows; o pacote usa licença MIT e a versão estável tem alvo net9.0, compatível com consumo em net10.0. A API moderna usa `WasapiRecorderBuilder`/`WasapiPlayerBuilder` e `IWaveProvider.Read(Span<byte>)`.
+- NAudio 3.3.0 está fixado no projeto Windows; o pacote usa licença MIT e a versão estável tem alvo net9.0, compatível com consumo em net10.0. A API moderna usa `WasapiRecorderBuilder`/`WasapiPlayerBuilder` e `IWaveProvider.Read(Span<byte>)`. Referências: [NuGet NAudio 3.3.0](https://www.nuget.org/packages/NAudio/3.3.0), [repositório e licença](https://github.com/naudio/NAudio).
 - DSP de convolução isolado em biblioteca própria com interface independente do backend de áudio.
 - Não introduzir dependência de DAW ou plugin VST como requisito para o modo standalone.
 
@@ -53,16 +53,16 @@ Alternativa caso o USB da AMPLIFi não forneça o ponto de sinal necessário: in
 - `StereoPartitionedFftConvolver` mantém dois motores independentes, duplica IR mono para L/R ou separa canais de IR estéreo. Continua sendo dual-mono, não uma matriz 2x2 de crossfeed.
 - `WaveResampler` converte IRs mono/estéreo entre 8 e 384 kHz por sinc com janela Hann (raio padrão de 24 amostras), somente no carregamento offline; limita a saída a 30 milhões de frames e valida amostras finitas.
 - Troca de IR deve preparar o novo estado em thread de trabalho e efetuar a troca em fronteira segura de bloco; nunca liberar buffers ainda usados pelo callback.
-- CI executa 38 testes DSP e 6 testes de áudio offline determinísticos, incluindo comparação da FFT particionada mono/estéreo com a FIR direta em IRs multi-partição e comprimentos de partição de fronteira, blocos irregulares, reset, ausência de alocações gerenciadas no `Process`, validação de índice, SHA-256 e WAV.
+- CI executa 38 testes DSP e 7 testes de áudio offline determinísticos, incluindo comparação da FFT particionada mono/estéreo com a FIR direta em IRs multi-partição e comprimentos de partição de fronteira, blocos irregulares, reset, ausência de alocações gerenciadas no `Process`, validação de índice, SHA-256 e WAV.
 - Benchmark informativo no runner Windows do GitHub Actions (4.096 amostras, bloco 256): em uma execução recente, IR de 4.096 taps — FIR 63,175 ms / FFT 1,729 ms (36,53x). Os resultados para IRs menores variam bastante entre execuções (ruído de máquina compartilhada/JIT); não são um benchmark de produção nem certificam operação em tempo real.
 - Medir underruns, xruns e latência real apenas no host e no PC/driver finais; não prometer latência baixa antes dessas medições.
 
 
 ### Host WASAPI inicial
 
-O projeto `src/AmpAll.Ir.Audio.Windows` compila com NAudio 3.3.0. `AudioEndpointCatalog` lista endpoints ativos de captura e renderização; `WasapiAudioHost` exige os dois IDs explicitamente e só abre os dispositivos quando `Start()` é chamado. O host negocia PCM IEEE float estéreo em modo compartilhado, mantém mute inicial e expõe contadores de frames descartados, underruns e pacotes inválidos. A IR é resampleada e o estado FFT é preparado antes do início do streaming.
+O projeto `src/AmpAll.Ir.Audio.Windows` compila com NAudio 3.3.0. `AudioEndpointCatalog` lista endpoints ativos de captura e renderização; `WasapiAudioHost` exige os dois IDs explicitamente e só abre os dispositivos quando `Start()` é chamado. O host negocia PCM IEEE float estéreo em modo compartilhado, mantém mute inicial, ganho de saída linear inicial de 0,5 (-6 dB), teto digital de ±0,98 e contadores de frames descartados, underruns e pacotes inválidos. A IR é resampleada e o estado FFT é preparado antes do início do streaming.
 
-O CI compila o host e executa seis testes sem abrir dispositivos: ordem estéreo do ring buffer, overflow/underflow, reset, validação de frames e comportamento muted/unmuted do provider. Nenhum teste de CI acessa a AMPLIFi nem inicia streaming físico.
+O CI compila o host e executa sete testes sem abrir dispositivos: ordem estéreo do ring buffer, overflow/underflow, reset, validação de frames e comportamento muted/unmuted do provider. Nenhum teste de CI acessa a AMPLIFi nem inicia streaming físico.
 
 ## 6. Formatos e limites iniciais
 

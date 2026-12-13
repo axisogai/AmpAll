@@ -37,7 +37,7 @@ public sealed class WasapiAudioHost : IAsyncDisposable
         string renderDeviceId,
         int sampleRate = 48_000,
         int bufferMilliseconds = 40,
-        int ringBufferFrames = 16_384,
+        int ringBufferFrames = 4_096,
         WaveAudioData? impulseResponse = null,
         int fftBlockSize = 256)
     {

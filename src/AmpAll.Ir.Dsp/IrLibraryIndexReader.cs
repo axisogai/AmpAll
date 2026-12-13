@@ -189,7 +189,8 @@ public static class IrLibraryIndexReader
         if (value.ValueKind != JsonValueKind.String || value.GetString()!.Length > maximumLength)
             throw new InvalidDataException($"IR library property '{name}' must be a string no longer than {maximumLength} characters.");
     }
-\n    private static bool HasReparsePointInPath(string root, string fullPath)
+
+    private static bool HasReparsePointInPath(string root, string fullPath)
     {
         var relative = Path.GetRelativePath(root, fullPath);
         var current = root;
@@ -203,7 +204,8 @@ public static class IrLibraryIndexReader
 
         return false;
     }
-\n    private static bool TryResolveSafePath(string root, string rootPrefix, string relativePath, out string fullPath)
+
+    private static bool TryResolveSafePath(string root, string rootPrefix, string relativePath, out string fullPath)
     {
         fullPath = string.Empty;
         if (string.IsNullOrWhiteSpace(relativePath) || relativePath.Length > 240 ||

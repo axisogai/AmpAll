@@ -77,21 +77,25 @@ public sealed class PartitionedFftConvolver
             throw new ArgumentException("Input and output spans must have the same length.", nameof(output));
 
         for (var i = 0; i < input.Length; i++)
+            output[i] = ProcessSample(input[i]);
+    }
+
+    /// <summary>Processes one sample without allocating; useful for interleaved stereo wrappers.</summary>
+    public float ProcessSample(float sample)
+    {
+        if (!float.IsFinite(sample))
+            throw new ArgumentException("Input samples must be finite.", nameof(sample));
+
+        var output = _outputBlock[_outputRead++];
+        _inputBlock[_inputCount++] = sample;
+        if (_inputCount == _blockSize)
         {
-            var sample = input[i];
-            if (!float.IsFinite(sample))
-                throw new ArgumentException("Input samples must be finite.", nameof(input));
-
-            output[i] = _outputBlock[_outputRead++];
-            _inputBlock[_inputCount++] = sample;
-
-            if (_inputCount == _blockSize)
-            {
-                ComputeOutputBlock();
-                _inputCount = 0;
-                _outputRead = 0;
-            }
+            ComputeOutputBlock();
+            _inputCount = 0;
+            _outputRead = 0;
         }
+
+        return output;
     }
 
     public void Reset()

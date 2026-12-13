@@ -59,6 +59,32 @@ Run("short output buffer is rejected", () =>
     AssertThrows<ArgumentException>(() => convolver.Process([1f, 0f], new float[1]));
 });
 
+Run("stereo processor applies mono IR to both channels", () =>
+{
+    var ir = new WaveAudioData(44_100, 1, [1f, 0.5f]);
+    var convolver = new StereoFirConvolver(ir);
+    float[] input = [1f, -1f, 0f, 0f];
+    float[] output = new float[input.Length];
+    convolver.Process(input, output);
+    AssertSequence([1f, -1f, 0.5f, -0.5f], output);
+});
+
+Run("stereo processor keeps separate left and right IR channels", () =>
+{
+    var ir = new WaveAudioData(44_100, 2, [1f, 0f, 0f, 0.5f]);
+    var convolver = new StereoFirConvolver(ir);
+    float[] input = [1f, 1f, 0f, 0f];
+    float[] output = new float[input.Length];
+    convolver.Process(input, output);
+    AssertSequence([1f, 1f, 0f, 0.5f], output);
+});
+
+Run("stereo processor rejects incomplete frames", () =>
+{
+    var convolver = new StereoFirConvolver(new WaveAudioData(44_100, 1, [1f]));
+    AssertThrows<ArgumentException>(() => convolver.Process([1f], new float[1]));
+});
+
 Run("WAV PCM16 mono is decoded and normalized", () =>
 {
     var wav = BuildWave(1, 16, 48_000, [0x00, 0x40, 0x00, 0xC0]);

@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using AmpAll.Ir.Dsp;
 
 var passed = 0;
@@ -36,28 +37,21 @@ Run("state is preserved across blocks", () =>
 Run("reset clears convolution history", () =>
 {
     var convolver = new FirConvolver([1f, 0.5f]);
-    float[] input = [1f];
     float[] output = new float[1];
-    convolver.Process(input, output);
+    convolver.Process([1f], output);
     convolver.Reset();
     convolver.Process([0f], output);
     AssertNear(0f, output[0]);
 });
 
 Run("empty IR is rejected", () =>
-{
-    AssertThrows<ArgumentException>(() => _ = new FirConvolver([]));
-});
+    AssertThrows<ArgumentException>(() => _ = new FirConvolver([])));
 
 Run("non-finite IR coefficient is rejected", () =>
-{
-    AssertThrows<ArgumentException>(() => _ = new FirConvolver([float.NaN]));
-});
+    AssertThrows<ArgumentException>(() => _ = new FirConvolver([float.NaN])));
 
 Run("IR above configured maximum is rejected", () =>
-{
-    AssertThrows<ArgumentOutOfRangeException>(() => _ = new FirConvolver([1f, 0.5f], maximumTaps: 1));
-});
+    AssertThrows<ArgumentOutOfRangeException>(() => _ = new FirConvolver([1f, 0.5f], maximumTaps: 1)));
 
 Run("short output buffer is rejected", () =>
 {
@@ -65,13 +59,87 @@ Run("short output buffer is rejected", () =>
     AssertThrows<ArgumentException>(() => convolver.Process([1f, 0f], new float[1]));
 });
 
-Console.WriteLine($"\n{passed} DSP self-tests passed.");
+Run("WAV PCM16 mono is decoded and normalized", () =>
+{
+    var wav = BuildWave(1, 16, 48_000, [0x00, 0x40, 0x00, 0xC0]);
+    var audio = WaveReader.Read(wav);
+    AssertEqual(1, audio.Channels);
+    AssertEqual(48_000, audio.SampleRate);
+    AssertSequence([0.5f, -0.5f], audio.Samples);
+});
+
+Run("WAV PCM24 stereo is decoded", () =>
+{
+    byte[] samples = [0x00, 0x00, 0x40, 0x00, 0x00, 0xC0];
+    var audio = WaveReader.Read(BuildWave(2, 24, 44_100, samples));
+    AssertEqual(2, audio.Channels);
+    AssertEqual(1, audio.FrameCount);
+    AssertSequence([0.5f, -0.5f], audio.Samples);
+});
+
+Run("WAV IEEE float32 is decoded", () =>
+{
+    byte[] samples = new byte[8];
+    BinaryPrimitives.WriteInt32LittleEndian(samples.AsSpan(0, 4), BitConverter.SingleToInt32Bits(0.25f));
+    BinaryPrimitives.WriteInt32LittleEndian(samples.AsSpan(4, 4), BitConverter.SingleToInt32Bits(-0.75f));
+    var audio = WaveReader.Read(BuildWave(1, 32, 96_000, samples, formatTag: 3));
+    AssertSequence([0.25f, -0.75f], audio.Samples);
+});
+
+Run("truncated WAV is rejected", () =>
+{
+    var wav = BuildWave(1, 16, 44_100, [0, 0]);
+    AssertThrows<InvalidDataException>(() => WaveReader.Read(wav.AsSpan(0, wav.Length - 1)));
+});
+
+Run("unsupported WAV encoding is rejected", () =>
+    AssertThrows<InvalidDataException>(() => WaveReader.Read(BuildWave(1, 16, 44_100, [0, 0], formatTag: 6))));
+
+Run("non-finite float WAV sample is rejected", () =>
+{
+    byte[] samples = new byte[4];
+    BinaryPrimitives.WriteInt32LittleEndian(samples, BitConverter.SingleToInt32Bits(float.NaN));
+    AssertThrows<InvalidDataException>(() => WaveReader.Read(BuildWave(1, 32, 44_100, samples, formatTag: 3)));
+});
+
+Run("WAV data size limit is enforced", () =>
+    AssertThrows<InvalidDataException>(() => WaveReader.Read(BuildWave(1, 16, 44_100, [0, 0]), maximumDataBytes: 1)));
+
+Console.WriteLine($"\n{passed} offline self-tests passed.");
 
 void Run(string name, Action test)
 {
     test();
     passed++;
     Console.WriteLine($"PASS {name}");
+}
+
+static byte[] BuildWave(ushort channels, ushort bits, uint sampleRate, byte[] samples, ushort formatTag = 1)
+{
+    var bytesPerSample = bits / 8;
+    var blockAlign = checked((ushort)(channels * bytesPerSample));
+    var fmt = new byte[16];
+    BinaryPrimitives.WriteUInt16LittleEndian(fmt.AsSpan(0, 2), formatTag);
+    BinaryPrimitives.WriteUInt16LittleEndian(fmt.AsSpan(2, 2), channels);
+    BinaryPrimitives.WriteUInt32LittleEndian(fmt.AsSpan(4, 4), sampleRate);
+    BinaryPrimitives.WriteUInt32LittleEndian(fmt.AsSpan(8, 4), sampleRate * blockAlign);
+    BinaryPrimitives.WriteUInt16LittleEndian(fmt.AsSpan(12, 2), blockAlign);
+    BinaryPrimitives.WriteUInt16LittleEndian(fmt.AsSpan(14, 2), bits);
+
+    var paddedDataLength = samples.Length + (samples.Length & 1);
+    var riffSize = 4 + 8 + fmt.Length + 8 + paddedDataLength;
+    var result = new byte[8 + riffSize];
+    "RIFF"u8.CopyTo(result);
+    BinaryPrimitives.WriteUInt32LittleEndian(result.AsSpan(4, 4), (uint)riffSize);
+    "WAVE"u8.CopyTo(result.AsSpan(8, 4));
+    "fmt "u8.CopyTo(result.AsSpan(12, 4));
+    BinaryPrimitives.WriteUInt32LittleEndian(result.AsSpan(16, 4), (uint)fmt.Length);
+    fmt.CopyTo(result, 20);
+    var dataHeader = 20 + fmt.Length;
+    "data"u8.CopyTo(result.AsSpan(dataHeader, 4));
+    BinaryPrimitives.WriteUInt32LittleEndian(result.AsSpan(dataHeader + 4, 4), (uint)samples.Length);
+    samples.CopyTo(result, dataHeader + 8);
+    return result;
 }
 
 static void AssertSequence(ReadOnlySpan<float> expected, ReadOnlySpan<float> actual)
@@ -89,16 +157,15 @@ static void AssertNear(float expected, float actual)
         throw new InvalidOperationException($"Expected {expected}, got {actual}.");
 }
 
+static void AssertEqual<T>(T expected, T actual) where T : IEquatable<T>
+{
+    if (!expected.Equals(actual))
+        throw new InvalidOperationException($"Expected {expected}, got {actual}.");
+}
+
 static void AssertThrows<TException>(Action action) where TException : Exception
 {
-    try
-    {
-        action();
-    }
-    catch (TException)
-    {
-        return;
-    }
-
+    try { action(); }
+    catch (TException) { return; }
     throw new InvalidOperationException($"Expected {typeof(TException).Name}.");
 }

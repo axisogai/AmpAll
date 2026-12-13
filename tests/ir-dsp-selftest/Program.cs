@@ -321,6 +321,44 @@ Run("stereo partitioned FFT matches direct stereo FIR with dual-mono and stereo 
     }
 });
 
+
+Run("offline FIR versus partitioned FFT benchmark (informational)", () =>
+{
+    const int sampleCount = 4_096;
+    const int blockSize = 256;
+    var random = new Random(20261213);
+    var input = new float[sampleCount];
+    for (var i = 0; i < input.Length; i++)
+        input[i] = (float)(random.NextDouble() * 2.0 - 1.0);
+
+    foreach (var tapCount in new[] { 256, 1_024, 4_096 })
+    {
+        var impulse = new float[tapCount];
+        impulse[0] = 1f;
+        for (var i = 1; i < impulse.Length; i++)
+            impulse[i] = (float)(random.NextDouble() * 0.001 - 0.0005);
+        var output = new float[sampleCount];
+
+        var fir = new FirConvolver(impulse);
+        fir.Process(input.AsSpan(0, 256), output.AsSpan(0, 256));
+        fir.Reset();
+        var timer = System.Diagnostics.Stopwatch.StartNew();
+        fir.Process(input, output);
+        timer.Stop();
+        var firMilliseconds = timer.Elapsed.TotalMilliseconds;
+
+        var fft = new PartitionedFftConvolver(impulse, blockSize);
+        fft.Process(input.AsSpan(0, 256), output.AsSpan(0, 256));
+        fft.Reset();
+        timer.Restart();
+        fft.Process(input, output);
+        timer.Stop();
+        var fftMilliseconds = timer.Elapsed.TotalMilliseconds;
+        var speedup = fftMilliseconds > 0 ? firMilliseconds / fftMilliseconds : double.PositiveInfinity;
+        Console.WriteLine($"BENCH taps={tapCount} samples={sampleCount} block={blockSize} FIR={firMilliseconds:F3}ms FFT={fftMilliseconds:F3}ms ratio={speedup:F2}x");
+    }
+});
+
 Console.WriteLine($"\n{passed} offline self-tests passed.");
 
 void Run(string name, Action test)

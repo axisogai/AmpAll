@@ -32,7 +32,7 @@ Alternativa caso o USB da AMPLIFi não forneça o ponto de sinal necessário: in
 ### Camadas
 
 1. **Audio I/O:** `AmpAll.Ir.Audio.Windows` usa NAudio 3.3.0 para enumerar endpoints ativos e abrir WASAPI compartilhado. IDs de captura e renderização são obrigatórios; o código não escolhe endpoints padrão automaticamente. ASIO poderá ser avaliado se o driver Line 6 e a latência justificarem.
-2. **Realtime pipeline:** captura e renderização são desacopladas por `StereoFloatFrameRingBuffer` SPSC, lock-free e pré-alocado. Overflow descarta frames novos; underflow gera silêncio. `StereoFloatWaveProvider` começa em mute, drena a captura mesmo em mute e aplica DSP no callback de renderização.
+2. **Realtime pipeline:** captura e renderização são desacopladas por `StereoFloatFrameRingBuffer` SPSC, lock-free e pré-alocado. Overflow descarta frames novos; underflow gera silêncio. A capacidade padrão é 4.096 frames (aprox. 85 ms a 48 kHz), limitando o backlog máximo do ring buffer. `StereoFloatWaveProvider` começa em mute, drena a captura mesmo em mute e aplica DSP no callback de renderização.
 3. **DSP chain:** ganho de entrada → filtros opcionais → convolução IR → ganho de saída/limiter de segurança. A ordem final poderá ser configurável, mas deve ser documentada por preset.
 4. **IR loader:** leitura WAV fora do callback, validação de PCM/IEEE float, mono/estéreo, taxa de amostragem, número de frames e tamanho máximo; resampling offline ao carregar, se necessário.
 5. **Preset metadata:** JSON local versionado; caminhos relativos dentro da biblioteca; hash SHA-256 da IR para detectar substituições; preservar arquivos de preset originais.

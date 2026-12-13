@@ -85,6 +85,18 @@ Run("render provider applies output gain and clamps unsafe peaks", () =>
     AssertThrows<ArgumentOutOfRangeException>(() => provider.SetOutputGain(1.1f));
 });
 
+
+Run("WASAPI host construction is muted and does not start devices", () =>
+{
+    var ir = new AmpAll.Ir.Dsp.WaveAudioData(48_000, 1, [1f, 0.5f]);
+    var host = new WasapiAudioHost("explicit-capture-id", "explicit-render-id", impulseResponse: ir);
+    AssertEqual(true, host.IsMuted);
+    AssertEqual(false, host.IsStarted);
+    AssertEqual(256, host.DspLatencySamples);
+    host.SetOutputGain(0.4f);
+    host.DisposeAsync().AsTask().GetAwaiter().GetResult();
+});
+
 Console.WriteLine($"\n{passed} offline audio self-tests passed.");
 
 void Run(string name, Action test)

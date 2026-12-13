@@ -15,6 +15,9 @@ on:
       - "feature/ir-studio-architecture"
     paths:
       - "src/AmpAll.Ir.Dsp/**"
+      - "src/AmpAll.Ir.Audio.Windows/**"
+      - "src/AmpAll.Ir.Studio.Windows/**"
+      - "tests/ir-audio-selftest/**"
       - "tests/ir-dsp-selftest/**"
       - ".github/workflows/ir-dsp.yml"
 

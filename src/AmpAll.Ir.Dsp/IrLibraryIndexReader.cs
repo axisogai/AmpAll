@@ -42,7 +42,7 @@ public static class IrLibraryIndexReader
 
     public static IrLibraryIndex Read(ReadOnlySpan<byte> json)
     {
-        using var document = JsonDocument.Parse(json);
+        using var document = JsonDocument.Parse(json.ToArray());
         var root = document.RootElement;
         RequireObject(root, "index");
         EnsureOnlyProperties(root, "schemaVersion", "libraryId", "entries");

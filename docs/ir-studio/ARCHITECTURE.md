@@ -52,8 +52,8 @@ Alternativa caso o USB da AMPLIFi não forneça o ponto de sinal necessário: in
 - `Process` usa buffers pré-alocados e não cria objetos/arrays por chamada; parsing WAV, validação SHA-256 e preparação das partições FFT ocorrem fora do processamento de áudio.
 - `StereoPartitionedFftConvolver` também está implementado: mantém dois motores independentes, duplica IR mono para L/R ou separa canais de IR estéreo. Continua sendo dual-mono, não uma matriz 2x2 de crossfeed.
 - Troca de IR deve preparar o novo estado em thread de trabalho e efetuar a troca em fronteira segura de bloco; nunca liberar buffers ainda usados pelo callback.
-- CI executa 32 testes offline determinísticos, incluindo comparação da FFT particionada mono/estéreo com a FIR direta em IRs multi-partição e comprimentos de partição de fronteira, blocos irregulares, reset, ausência de alocações gerenciadas no `Process`, validação de índice, SHA-256 e WAV.
-- Próxima validação de desempenho: benchmark por tamanho de bloco e comprimento de IR, com medição do tempo máximo por bloco e comparação com o orçamento temporal. Os resultados ainda não certificam operação em tempo real.
+- CI executa 33 testes offline determinísticos, incluindo comparação da FFT particionada mono/estéreo com a FIR direta em IRs multi-partição e comprimentos de partição de fronteira, blocos irregulares, reset, ausência de alocações gerenciadas no `Process`, validação de índice, SHA-256 e WAV.
+- Benchmark informativo no runner Windows do GitHub Actions (4.096 amostras, bloco 256): IR de 256 taps — FIR 1,619 ms / FFT 1,005 ms (1,61x); 1.024 taps — 7,430 ms / 1,990 ms (3,73x); 4.096 taps — 50,687 ms / 1,310 ms (38,68x). É uma execução isolada em máquina compartilhada, sem aquecimento/estatística de produção; serve apenas para confirmar a vantagem crescente da FFT em IRs longas, não para certificar tempo real.
 - Medir underruns, xruns e latência real apenas no host e no PC/driver finais; não prometer latência baixa antes dessas medições.
 
 ## 6. Formatos e limites iniciais
@@ -92,7 +92,7 @@ O arquivo `schemas/ir-library-v1.schema.json` define o índice de biblioteca ver
 
 Antes de disponibilizar uma IR para processamento, a validação:
 - aceita apenas caminhos WAV relativos e normalizados dentro da raiz da biblioteca;
-- rejeita caminhos absolutos, segmentos `.`/`..`, separadores invertidos e links simbólicos/reparse points nos segmentos;
+- rejeita caminhos absolutos, segmentos `.`/`..`, separadores invertidos e links simbólicos/reparse points na raiz e nos segmentos;
 - limita o tamanho do arquivo antes de carregá-lo em memória;
 - calcula SHA-256 e compara com o índice;
 - abre o WAV com o leitor estrito e confere taxa, canais e frames;

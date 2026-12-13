@@ -192,6 +192,10 @@ public static class IrLibraryIndexReader
 
     private static bool HasReparsePointInPath(string root, string fullPath)
     {
+        var rootInfo = new DirectoryInfo(root);
+        if ((rootInfo.Attributes & FileAttributes.ReparsePoint) != 0 || rootInfo.LinkTarget is not null)
+            return true;
+
         var relative = Path.GetRelativePath(root, fullPath);
         var current = root;
         foreach (var segment in relative.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))

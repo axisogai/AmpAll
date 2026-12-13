@@ -1,0 +1,198 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace AmpAll.Ir.Dsp;
+
+public sealed record IrLibraryEntry(
+    string Id,
+    string Name,
+    string RelativePath,
+    string Sha256,
+    int SampleRate,
+    int Channels,
+    int Frames);
+
+public sealed record IrLibraryIndex(int SchemaVersion, string LibraryId, IReadOnlyList<IrLibraryEntry> Entries);
+
+public enum IrLibraryEntryStatus
+{
+    Valid,
+    MissingFile,
+    UnsafePath,
+    HashMismatch,
+    InvalidAudio,
+    MetadataMismatch
+}
+
+public sealed record IrLibraryValidationResult(
+    IrLibraryEntry Entry,
+    IrLibraryEntryStatus Status,
+    string? ResolvedPath,
+    string? Message);
+
+/// <summary>
+/// Loads version-1 local IR metadata and verifies each referenced WAV before use.
+/// No file is modified. Invalid/missing entries are reported and must remain bypassed.
+/// </summary>
+public static class IrLibraryIndexReader
+{
+    private static readonly Regex IdPattern = new("^[A-Za-z0-9._-]{1,80}$", RegexOptions.CultureInvariant);
+    private static readonly Regex HashPattern = new("^[A-Fa-f0-9]{64}$", RegexOptions.CultureInvariant);
+
+    public static IrLibraryIndex Read(ReadOnlySpan<byte> json)
+    {
+        using var document = JsonDocument.Parse(json);
+        var root = document.RootElement;
+        RequireObject(root, "index");
+        EnsureOnlyProperties(root, "schemaVersion", "libraryId", "entries");
+
+        var version = RequiredInt(root, "schemaVersion");
+        if (version != 1)
+            throw new InvalidDataException($"Unsupported IR library schema version: {version}.");
+
+        var libraryId = RequiredString(root, "libraryId", 80);
+        if (!IdPattern.IsMatch(libraryId))
+            throw new InvalidDataException("Library ID contains invalid characters.");
+
+        if (!root.TryGetProperty("entries", out var entriesElement) || entriesElement.ValueKind != JsonValueKind.Array)
+            throw new InvalidDataException("Index entries must be an array.");
+
+        var entries = new List<IrLibraryEntry>();
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var item in entriesElement.EnumerateArray())
+        {
+            RequireObject(item, "entry");
+            EnsureOnlyProperties(item, "id", "name", "relativePath", "sha256", "sampleRate", "channels", "frames", "author", "license", "tags");
+
+            var id = RequiredString(item, "id", 80);
+            if (!IdPattern.IsMatch(id) || !ids.Add(id))
+                throw new InvalidDataException("IR entry ID is invalid or duplicated.");
+
+            var name = RequiredString(item, "name", 160);
+            var relativePath = RequiredString(item, "relativePath", 240);
+            var hash = RequiredString(item, "sha256", 64);
+            if (!HashPattern.IsMatch(hash))
+                throw new InvalidDataException($"IR '{id}' has an invalid SHA-256 value.");
+
+            var sampleRate = RequiredInt(item, "sampleRate");
+            var channels = RequiredInt(item, "channels");
+            var frames = RequiredInt(item, "frames");
+            if (sampleRate is < 8_000 or > 384_000 || channels is not (1 or 2) || frames is < 1 or > 30_000_000)
+                throw new InvalidDataException($"IR '{id}' has invalid audio metadata.");
+
+            entries.Add(new IrLibraryEntry(id, name, relativePath, hash, sampleRate, channels, frames));
+        }
+
+        return new IrLibraryIndex(version, libraryId, entries);
+    }
+
+    public static IReadOnlyList<IrLibraryValidationResult> ValidateFiles(IrLibraryIndex index, string libraryRoot)
+    {
+        ArgumentNullException.ThrowIfNull(index);
+        ArgumentException.ThrowIfNullOrWhiteSpace(libraryRoot);
+
+        var root = Path.GetFullPath(libraryRoot);
+        Directory.CreateDirectory(root);
+        var rootPrefix = Path.TrimEndingDirectorySeparator(root) + Path.DirectorySeparatorChar;
+        var results = new List<IrLibraryValidationResult>(index.Entries.Count);
+
+        foreach (var entry in index.Entries)
+        {
+            if (!TryResolveSafePath(root, rootPrefix, entry.RelativePath, out var path))
+            {
+                results.Add(new(entry, IrLibraryEntryStatus.UnsafePath, null, "Only normalized relative WAV paths inside the library are allowed."));
+                continue;
+            }
+
+            if (!File.Exists(path))
+            {
+                results.Add(new(entry, IrLibraryEntryStatus.MissingFile, path, "IR file is missing; keep this entry bypassed."));
+                continue;
+            }
+
+            try
+            {
+                var actualHash = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path)));
+                if (!actualHash.Equals(entry.Sha256, StringComparison.OrdinalIgnoreCase))
+                {
+                    results.Add(new(entry, IrLibraryEntryStatus.HashMismatch, path, "SHA-256 does not match the index; keep this entry bypassed."));
+                    continue;
+                }
+
+                var audio = WaveReader.Read(File.ReadAllBytes(path));
+                if (audio.SampleRate != entry.SampleRate || audio.Channels != entry.Channels || audio.FrameCount != entry.Frames)
+                {
+                    results.Add(new(entry, IrLibraryEntryStatus.MetadataMismatch, path, "WAV metadata differs from the index; keep this entry bypassed."));
+                    continue;
+                }
+
+                results.Add(new(entry, IrLibraryEntryStatus.Valid, path, null));
+            }
+            catch (InvalidDataException ex)
+            {
+                results.Add(new(entry, IrLibraryEntryStatus.InvalidAudio, path, ex.Message));
+            }
+            catch (IOException ex)
+            {
+                results.Add(new(entry, IrLibraryEntryStatus.InvalidAudio, path, ex.Message));
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                results.Add(new(entry, IrLibraryEntryStatus.InvalidAudio, path, ex.Message));
+            }
+        }
+
+        return results;
+    }
+
+    private static bool TryResolveSafePath(string root, string rootPrefix, string relativePath, out string fullPath)
+    {
+        fullPath = string.Empty;
+        if (string.IsNullOrWhiteSpace(relativePath) || relativePath.Length > 240 ||
+            relativePath.Contains('\\') || relativePath.StartsWith('/') ||
+            Path.IsPathRooted(relativePath) || !relativePath.EndsWith(".wav", StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        var segments = relativePath.Split('/');
+        if (segments.Any(segment => segment.Length == 0 || segment is "." or ".."))
+            return false;
+
+        if (segments.Any(segment => segment.Any(ch => !(char.IsAsciiLetterOrDigit(ch) || ch is '.' or '_' or '-' or ' '))))
+            return false;
+
+        fullPath = Path.GetFullPath(Path.Combine(root, Path.Combine(segments)));
+        return fullPath.StartsWith(rootPrefix, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+    }
+
+    private static void RequireObject(JsonElement element, string label)
+    {
+        if (element.ValueKind != JsonValueKind.Object)
+            throw new InvalidDataException($"IR library {label} must be an object.");
+    }
+
+    private static void EnsureOnlyProperties(JsonElement element, params string[] allowed)
+    {
+        var set = new HashSet<string>(allowed, StringComparer.Ordinal);
+        foreach (var property in element.EnumerateObject())
+            if (!set.Contains(property.Name))
+                throw new InvalidDataException($"Unknown IR library property: {property.Name}.");
+    }
+
+    private static string RequiredString(JsonElement element, string name, int maximumLength)
+    {
+        if (!element.TryGetProperty(name, out var value) || value.ValueKind != JsonValueKind.String)
+            throw new InvalidDataException($"IR library property '{name}' must be a string.");
+        var result = value.GetString()!;
+        if (string.IsNullOrWhiteSpace(result) || result.Length > maximumLength)
+            throw new InvalidDataException($"IR library property '{name}' is empty or too long.");
+        return result;
+    }
+
+    private static int RequiredInt(JsonElement element, string name)
+    {
+        if (!element.TryGetProperty(name, out var value) || !value.TryGetInt32(out var result))
+            throw new InvalidDataException($"IR library property '{name}' must be an integer.");
+        return result;
+    }
+}

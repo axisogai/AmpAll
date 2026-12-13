@@ -29,15 +29,11 @@ public sealed class StereoFloatWaveProvider : IWaveProvider
     public bool IsMuted => Volatile.Read(ref _muted) != 0;
     public void SetMuted(bool muted) => Volatile.Write(ref _muted, muted ? 1 : 0);
 
-    public int Read(byte[] buffer, int offset, int count)
+    public int Read(Span<byte> bytes)
     {
-        ArgumentNullException.ThrowIfNull(buffer);
-        if (offset < 0 || count < 0 || offset > buffer.Length - count)
-            throw new ArgumentOutOfRangeException(nameof(offset));
-        if (count % WaveFormat.BlockAlign != 0)
-            throw new ArgumentException("Render request must contain complete stereo frames.", nameof(count));
+        if (bytes.Length % WaveFormat.BlockAlign != 0)
+            throw new ArgumentException("Render request must contain complete stereo frames.", nameof(bytes));
 
-        var bytes = buffer.AsSpan(offset, count);
         var samples = MemoryMarshal.Cast<byte, float>(bytes);
         _ringBuffer.Read(samples);
         _processor?.Process(samples, samples);

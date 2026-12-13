@@ -144,7 +144,7 @@ public sealed class PartitionedFftConvolver
     private static void Transform(Complex[] values, bool inverse)
     {
         var length = values.Length;
-        for (var i = 1, j = 0; i < length; i++)
+        for (int i = 1, j = 0; i < length; i++)
         {
             var bit = length >> 1;
             for (; (j & bit) != 0; bit >>= 1)

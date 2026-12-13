@@ -170,7 +170,7 @@ public partial class MainWindow : Window
         if (_host is null)
             return;
         var irName = _loadedIrPath is null ? "bypass" : Path.GetFileName(_loadedIrPath);
-        MetricsText.Text = $"IR: {irName} | DSP: {_host.DspLatencySamples} amostras ({_host.DspLatencyMilliseconds:F1} ms) | Buffer: {_host.BufferedFrames} frames | Descartados: {_host.DroppedCaptureFrames} | Underruns: {_host.RenderUnderrunFrames} | Pacotes inválidos: {_host.InvalidCapturePackets}";
+        MetricsText.Text = $"IR: {irName} | Pico entrada: {_host.InputPeak:0.000} | Pico saída: {_host.OutputPeak:0.000} | DSP: {_host.DspLatencySamples} amostras ({_host.DspLatencyMilliseconds:F1} ms) | Buffer: {_host.BufferedFrames} frames | Descartados: {_host.DroppedCaptureFrames} | Underruns: {_host.RenderUnderrunFrames} | Pacotes inválidos: {_host.InvalidCapturePackets}";
     }
 
     private async void OnWindowClosing(object? sender, CancelEventArgs e)

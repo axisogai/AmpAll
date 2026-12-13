@@ -254,6 +254,46 @@ Run("partitioned FFT validates block size and finite input", () =>
     AssertThrows<ArgumentException>(() => fft.Process([float.NaN], new float[1]));
 });
 
+
+Run("partitioned FFT matches FIR at partition boundary lengths", () =>
+{
+    foreach (var blockSize in new[] { 32, 128, 256 })
+    {
+        foreach (var tapCount in new[] { blockSize - 1, blockSize, blockSize + 1, blockSize * 2 + 3 })
+        {
+            var impulse = new float[tapCount];
+            impulse[0] = 0.75f;
+            if (tapCount > 1) impulse[^1] = -0.125f;
+            var input = new float[blockSize * 4 + 7];
+            input[0] = 1f;
+            input[blockSize + 2] = -0.5f;
+            var expected = new float[input.Length];
+            new FirConvolver(impulse).Process(input, expected);
+            var actual = new float[input.Length];
+            new PartitionedFftConvolver(impulse, blockSize).Process(input, actual);
+            for (var i = 0; i < actual.Length; i++)
+            {
+                var reference = i < blockSize ? 0f : expected[i - blockSize];
+                if (MathF.Abs(reference - actual[i]) > 2e-4f)
+                    throw new InvalidOperationException($"Boundary mismatch (B={blockSize}, taps={tapCount}, sample={i}).");
+            }
+        }
+    }
+});
+
+Run("partitioned FFT Process performs no managed allocations after warm-up", () =>
+{
+    var fft = new PartitionedFftConvolver(new float[1_024], blockSize: 256);
+    var input = new float[256];
+    var output = new float[256];
+    fft.Process(input, output);
+    var before = GC.GetAllocatedBytesForCurrentThread();
+    for (var i = 0; i < 32; i++)
+        fft.Process(input, output);
+    var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+    AssertEqual(0L, allocated);
+});
+
 Console.WriteLine($"\n{passed} offline self-tests passed.");
 
 void Run(string name, Action test)

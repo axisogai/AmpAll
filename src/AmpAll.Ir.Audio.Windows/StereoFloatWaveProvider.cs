@@ -15,6 +15,7 @@ public sealed class StereoFloatWaveProvider : IWaveProvider
     private readonly StereoPartitionedFftConvolver? _processor;
     private int _muted = 1;
     private int _outputGainBits = BitConverter.SingleToInt32Bits(0.5f);
+    private int _outputPeakBits;
 
     public StereoFloatWaveProvider(StereoFloatFrameRingBuffer ringBuffer, int sampleRate, StereoPartitionedFftConvolver? processor = null)
     {
@@ -29,6 +30,7 @@ public sealed class StereoFloatWaveProvider : IWaveProvider
     public WaveFormat WaveFormat { get; }
     public bool IsMuted => Volatile.Read(ref _muted) != 0;
     public float OutputGain => BitConverter.Int32BitsToSingle(Volatile.Read(ref _outputGainBits));
+    public float OutputPeak => BitConverter.Int32BitsToSingle(Volatile.Read(ref _outputPeakBits));
     public void SetMuted(bool muted) => Volatile.Write(ref _muted, muted ? 1 : 0);
 
     public void SetOutputGain(float gain)
@@ -49,15 +51,19 @@ public sealed class StereoFloatWaveProvider : IWaveProvider
         if (IsMuted)
         {
             bytes.Clear();
+            Volatile.Write(ref _outputPeakBits, 0);
         }
         else
         {
             var gain = OutputGain;
+            var peak = 0f;
             for (var i = 0; i < samples.Length; i++)
             {
                 var sample = samples[i] * gain;
                 samples[i] = !float.IsFinite(sample) ? 0f : Math.Clamp(sample, -0.98f, 0.98f);
+                peak = Math.Max(peak, Math.Abs(samples[i]));
             }
+            Volatile.Write(ref _outputPeakBits, BitConverter.SingleToInt32Bits(peak));
         }
         return bytes.Length;
     }

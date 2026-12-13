@@ -31,6 +31,7 @@ public sealed class WasapiAudioHost : IAsyncDisposable
     private int _started;
     private int _disposed;
     private long _invalidCapturePackets;
+    private int _inputPeakBits;
 
     public WasapiAudioHost(
         string captureDeviceId,
@@ -71,6 +72,8 @@ public sealed class WasapiAudioHost : IAsyncDisposable
     public long RenderUnderrunFrames => _ringBuffer.UnderrunFrames;
     public long InvalidCapturePackets => Interlocked.Read(ref _invalidCapturePackets);
     public int BufferedFrames => _ringBuffer.AvailableFrames;
+    public float InputPeak => BitConverter.Int32BitsToSingle(Volatile.Read(ref _inputPeakBits));
+    public float OutputPeak => _provider?.OutputPeak ?? 0f;
 
     /// <summary>Explicitly enable or disable output. The initial state is always muted.</summary>
     public void SetMuted(bool muted)
@@ -155,6 +158,7 @@ public sealed class WasapiAudioHost : IAsyncDisposable
 
         Span<float> frame = stackalloc float[2];
         var silent = (flags & AudioClientBufferFlags.Silent) != 0;
+        var peak = 0f;
         for (var offset = 0; offset < buffer.Length; offset += 8)
         {
             if (silent)
@@ -169,8 +173,10 @@ public sealed class WasapiAudioHost : IAsyncDisposable
                 if (!float.IsFinite(frame[1])) frame[1] = 0f;
             }
 
+            peak = Math.Max(peak, Math.Max(Math.Abs(frame[0]), Math.Abs(frame[1])));
             _ringBuffer.Write(frame);
         }
+        Volatile.Write(ref _inputPeakBits, BitConverter.SingleToInt32Bits(peak));
     }
 
     public async ValueTask DisposeAsync()

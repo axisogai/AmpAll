@@ -93,8 +93,10 @@ public static class IrLibraryIndexReader
         ArgumentException.ThrowIfNullOrWhiteSpace(libraryRoot);
 
         var root = Path.GetFullPath(libraryRoot);
-        Directory.CreateDirectory(root);
         var rootPrefix = Path.TrimEndingDirectorySeparator(root) + Path.DirectorySeparatorChar;
+        if (!Directory.Exists(root))
+            return index.Entries.Select(entry => new IrLibraryValidationResult(
+                entry, IrLibraryEntryStatus.MissingFile, null, "Library directory is missing; keep this entry bypassed.")).ToArray();
         var results = new List<IrLibraryValidationResult>(index.Entries.Count);
 
         foreach (var entry in index.Entries)
@@ -111,16 +113,30 @@ public static class IrLibraryIndexReader
                 continue;
             }
 
+            if (HasReparsePointInPath(root, path))
+            {
+                results.Add(new(entry, IrLibraryEntryStatus.UnsafePath, path, "Symbolic links and reparse points are not allowed in IR library paths."));
+                continue;
+            }
+
             try
             {
-                var actualHash = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path)));
+                var fileInfo = new FileInfo(path);
+                if (fileInfo.Length <= 0 || fileInfo.Length > WaveReader.DefaultMaximumDataBytes + 1024 * 1024)
+                {
+                    results.Add(new(entry, IrLibraryEntryStatus.InvalidAudio, path, "WAV file exceeds the permitted size."));
+                    continue;
+                }
+
+                var fileBytes = File.ReadAllBytes(path);
+                var actualHash = Convert.ToHexString(SHA256.HashData(fileBytes));
                 if (!actualHash.Equals(entry.Sha256, StringComparison.OrdinalIgnoreCase))
                 {
                     results.Add(new(entry, IrLibraryEntryStatus.HashMismatch, path, "SHA-256 does not match the index; keep this entry bypassed."));
                     continue;
                 }
 
-                var audio = WaveReader.Read(File.ReadAllBytes(path));
+                var audio = WaveReader.Read(fileBytes);
                 if (audio.SampleRate != entry.SampleRate || audio.Channels != entry.Channels || audio.FrameCount != entry.Frames)
                 {
                     results.Add(new(entry, IrLibraryEntryStatus.MetadataMismatch, path, "WAV metadata differs from the index; keep this entry bypassed."));
@@ -146,7 +162,22 @@ public static class IrLibraryIndexReader
         return results;
     }
 
-    private static bool TryResolveSafePath(string root, string rootPrefix, string relativePath, out string fullPath)
+
+    private static bool HasReparsePointInPath(string root, string fullPath)
+    {
+        var relative = Path.GetRelativePath(root, fullPath);
+        var current = root;
+        foreach (var segment in relative.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))
+        {
+            current = Path.Combine(current, segment);
+            FileSystemInfo info = Directory.Exists(current) ? new DirectoryInfo(current) : new FileInfo(current);
+            if ((info.Attributes & FileAttributes.ReparsePoint) != 0 || info.LinkTarget is not null)
+                return true;
+        }
+
+        return false;
+    }
+\n    private static bool TryResolveSafePath(string root, string rootPrefix, string relativePath, out string fullPath)
     {
         fullPath = string.Empty;
         if (string.IsNullOrWhiteSpace(relativePath) || relativePath.Length > 240 ||

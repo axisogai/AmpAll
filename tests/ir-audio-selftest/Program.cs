@@ -51,6 +51,7 @@ Run("render provider starts muted and drains input to avoid stale playback", () 
     var ring = new StereoFloatFrameRingBuffer(4);
     var provider = new StereoFloatWaveProvider(ring, 48_000);
     AssertEqual(true, provider.IsMuted);
+    AssertEqual(0f, provider.OutputPeak);
     ring.Write([0.25f, -0.25f, 0.5f, -0.5f]);
     var bytes = new byte[16];
     AssertEqual(16, provider.Read(bytes.AsSpan()));
@@ -68,6 +69,7 @@ Run("render provider emits queued samples only after explicit unmute", () =>
     var bytes = new byte[16];
     AssertEqual(16, provider.Read(bytes.AsSpan()));
     AssertSequence([0.125f, -0.125f, 0.25f, -0.25f], MemoryMarshal.Cast<byte, float>(bytes));
+    AssertEqual(0.25f, provider.OutputPeak);
 });
 
 
@@ -81,6 +83,7 @@ Run("render provider applies output gain and clamps unsafe peaks", () =>
     var bytes = new byte[16];
     provider.Read(bytes.AsSpan());
     AssertSequence([0.98f, -0.98f, 0.5f, -0.5f], MemoryMarshal.Cast<byte, float>(bytes));
+    AssertEqual(0.98f, provider.OutputPeak);
     AssertThrows<ArgumentOutOfRangeException>(() => provider.SetOutputGain(float.NaN));
     AssertThrows<ArgumentOutOfRangeException>(() => provider.SetOutputGain(1.1f));
 });

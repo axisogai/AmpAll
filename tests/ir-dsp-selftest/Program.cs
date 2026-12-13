@@ -329,9 +329,9 @@ static void AssertNear(float expected, float actual)
         throw new InvalidOperationException($"Expected {expected}, got {actual}.");
 }
 
-static void AssertEqual<T>(T expected, T actual) where T : IEquatable<T>
+static void AssertEqual<T>(T expected, T actual)
 {
-    if (!expected.Equals(actual))
+    if (!EqualityComparer<T>.Default.Equals(expected, actual))
         throw new InvalidOperationException($"Expected {expected}, got {actual}.");
 }
 

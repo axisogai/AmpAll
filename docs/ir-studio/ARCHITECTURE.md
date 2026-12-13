@@ -1,6 +1,6 @@
 # AmpAll IR Studio — arquitetura e plano de implementação
 
-Status: baseline DSP offline implementada; validação do índice local de IR em CI; host de áudio e roteamento físico ainda não implementados.
+Status: DSP offline com FIR de referência e convolução FFT particionada implementadas; validação do índice local de IR e equivalência DSP cobertas por CI; host de áudio e roteamento físico ainda não implementados.
 Escopo: Windows, processamento local em tempo real, sem depender de nuvem.
 
 ## 1. Objetivo
@@ -47,12 +47,14 @@ Alternativa caso o USB da AMPLIFi não forneça o ponto de sinal necessário: in
 
 ## 5. Convolução e desempenho
 
-- Protótipo inicial: convolução FIR direta para IRs curtas e testes determinísticos offline.
-- Caminho de produção: convolução particionada FFT (overlap-save ou overlap-add), com partições e buffers ajustados para latência previsível.
-- O carregamento, parsing, resampling e preparação FFT acontecem fora do callback de áudio.
+- Implementado: `FirConvolver` como referência FIR direta e `PartitionedFftConvolver` mono com FFT particionada uniforme e overlap-save.
+- O convolver FFT aceita blocos de 32 a 2.048 amostras (potências de dois), IRs até 1.048.576 taps e declara latência fixa igual ao tamanho do bloco. O padrão inicial é 256 amostras (aprox. 5,8 ms a 44,1 kHz), sem incluir buffers do driver/dispositivo.
+- `Process` usa buffers pré-alocados e não cria objetos/arrays por chamada; parsing WAV, validação SHA-256 e preparação das partições FFT ocorrem fora do processamento de áudio.
+- A implementação atual é mono. O processamento estéreo existente continua sendo a referência FIR dual-mono; a versão FFT estéreo ainda precisa de integração e testes específicos.
 - Troca de IR deve preparar o novo estado em thread de trabalho e efetuar a troca em fronteira segura de bloco; nunca liberar buffers ainda usados pelo callback.
-- Testes com sinais impulso, silêncio, seno, ruído determinístico e IR delta para validar resposta, ganho, canais e ausência de NaN/Infinity.
-- Medir tempo máximo por bloco, underruns, xruns e latência estimada; não prometer latência baixa antes de medir no PC/driver reais.
+- CI executa 29 testes offline determinísticos, incluindo comparação da FFT particionada com a FIR direta em IRs multi-partição e blocos de entrada irregulares, reset, validação de índice, SHA-256 e WAV.
+- Próxima validação de desempenho: benchmark por tamanho de bloco e comprimento de IR, com medição do tempo máximo por bloco e comparação com o orçamento temporal. Os resultados ainda não certificam operação em tempo real.
+- Medir underruns, xruns e latência real apenas no host e no PC/driver finais; não prometer latência baixa antes dessas medições.
 
 ## 6. Formatos e limites iniciais
 

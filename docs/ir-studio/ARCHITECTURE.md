@@ -60,9 +60,9 @@ Alternativa caso o USB da AMPLIFi não forneça o ponto de sinal necessário: in
 
 ### Host WASAPI inicial
 
-O projeto `src/AmpAll.Ir.Audio.Windows` compila com NAudio 3.3.0. `AudioEndpointCatalog` lista endpoints ativos de captura e renderização; `WasapiAudioHost` exige os dois IDs explicitamente e só abre os dispositivos quando `Start()` é chamado. O host negocia PCM IEEE float estéreo em modo compartilhado, mantém mute inicial, ganho de saída linear inicial de 0,5 (-6 dB), teto digital de ±0,98 e contadores de frames descartados, underruns e pacotes inválidos. A IR é resampleada e o estado FFT é preparado antes do início do streaming.
+O projeto `src/AmpAll.Ir.Studio.Windows` fornece a primeira interface WPF independente. Ela lista endpoints ativos sem selecionar nenhum, aceita IR WAV local, permite escolher 44,1/48 kHz, iniciar/parar e controlar mute/ganho; ao iniciar, força mute e só abre os IDs selecionados. O projeto `src/AmpAll.Ir.Audio.Windows` compila com NAudio 3.3.0. `AudioEndpointCatalog` lista endpoints ativos de captura e renderização; `WasapiAudioHost` exige os dois IDs explicitamente e só abre os dispositivos quando `Start()` é chamado. O host negocia PCM IEEE float estéreo em modo compartilhado, mantém mute inicial, ganho de saída linear inicial de 0,5 (-6 dB), teto digital de ±0,98 e contadores de frames descartados, underruns e pacotes inválidos. A IR é resampleada e o estado FFT é preparado antes do início do streaming.
 
-O CI compila o host e executa oito testes sem abrir dispositivos: ordem estéreo do ring buffer, overflow/underflow, reset, validação de frames e comportamento muted/unmuted do provider e confirmação de que construir o host não abre dispositivos nem inicia streaming. Nenhum teste de CI acessa a AMPLIFi nem inicia streaming físico.
+O CI compila o host e a interface WPF e executa oito testes sem abrir dispositivos: ordem estéreo do ring buffer, overflow/underflow, reset, validação de frames e comportamento muted/unmuted do provider e confirmação de que construir o host não abre dispositivos nem inicia streaming. Nenhum teste de CI acessa a AMPLIFi nem inicia streaming físico.
 
 ## 6. Formatos e limites iniciais
 

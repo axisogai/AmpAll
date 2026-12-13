@@ -39,6 +39,6 @@ public sealed class StereoFloatWaveProvider : IWaveProvider
         _processor?.Process(samples, samples);
         if (IsMuted)
             bytes.Clear();
-        return count;
+        return bytes.Length;
     }
 }

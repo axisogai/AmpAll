@@ -76,7 +76,8 @@ Run("stereo processor keeps separate left and right IR channels", () =>
     float[] input = [1f, 1f, 0f, 0f];
     float[] output = new float[input.Length];
     convolver.Process(input, output);
-    AssertSequence([1f, 1f, 0f, 0.5f], output);
+    // The right IR's first tap is zero and its second tap is 0.5.
+    AssertSequence([1f, 0f, 0f, 0.5f], output);
 });
 
 Run("stereo processor rejects incomplete frames", () =>

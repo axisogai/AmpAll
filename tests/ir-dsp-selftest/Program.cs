@@ -359,6 +359,74 @@ Run("offline FIR versus partitioned FFT benchmark (informational)", () =>
     }
 });
 
+
+Run("resampler preserves samples when sample rates already match", () =>
+{
+    var source = new WaveAudioData(48_000, 1, [0.25f, -0.5f, 0.75f]);
+    var result = WaveResampler.Resample(source, 48_000);
+    AssertSequence(source.Samples, result.Samples);
+    AssertEqual(false, ReferenceEquals(source.Samples, result.Samples));
+});
+
+Run("resampler preserves low-frequency energy while downsampling", () =>
+{
+    const int sourceRate = 48_000;
+    const int targetRate = 16_000;
+    const int frames = 4_800;
+    var samples = new float[frames];
+    for (var i = 0; i < frames; i++)
+        samples[i] = MathF.Sin(2f * MathF.PI * 1_000f * i / sourceRate);
+    var result = WaveResampler.Resample(new WaveAudioData(sourceRate, 1, samples), targetRate);
+    AssertEqual(1_600, result.FrameCount);
+    double sumSquares = 0;
+    for (var i = 50; i < result.FrameCount - 50; i++)
+        sumSquares += result.Samples[i] * result.Samples[i];
+    var rms = Math.Sqrt(sumSquares / (result.FrameCount - 100));
+    if (rms < 0.6 || rms > 0.8)
+        throw new InvalidOperationException($"Unexpected 1 kHz RMS after resampling: {rms}.");
+});
+
+Run("resampler attenuates frequencies above the new Nyquist limit", () =>
+{
+    const int sourceRate = 48_000;
+    const int targetRate = 16_000;
+    const int frames = 4_800;
+    var samples = new float[frames];
+    for (var i = 0; i < frames; i++)
+        samples[i] = MathF.Sin(2f * MathF.PI * 20_000f * i / sourceRate);
+    var result = WaveResampler.Resample(new WaveAudioData(sourceRate, 1, samples), targetRate);
+    double sumSquares = 0;
+    for (var i = 50; i < result.FrameCount - 50; i++)
+        sumSquares += result.Samples[i] * result.Samples[i];
+    var rms = Math.Sqrt(sumSquares / (result.FrameCount - 100));
+    if (rms > 0.03)
+        throw new InvalidOperationException($"Aliased high-frequency RMS is too high: {rms}.");
+});
+
+Run("resampler preserves stereo channel separation", () =>
+{
+    var samples = new float[200 * 2];
+    for (var i = 0; i < 200; i++)
+    {
+        samples[i * 2] = 0.75f;
+        samples[i * 2 + 1] = -0.25f;
+    }
+    var result = WaveResampler.Resample(new WaveAudioData(44_100, 2, samples), 48_000);
+    AssertEqual(2, result.Channels);
+    for (var i = 20; i < result.FrameCount - 20; i++)
+    {
+        AssertNear(0.75f, result.Samples[i * 2]);
+        AssertNear(-0.25f, result.Samples[i * 2 + 1]);
+    }
+});
+
+Run("resampler rejects invalid sample rates, radius and non-finite samples", () =>
+{
+    AssertThrows<ArgumentOutOfRangeException>(() => WaveResampler.Resample(new WaveAudioData(48_000, 1, [1f]), 7_999));
+    AssertThrows<ArgumentOutOfRangeException>(() => WaveResampler.Resample(new WaveAudioData(48_000, 1, [1f]), 44_100, radius: 4));
+    AssertThrows<ArgumentException>(() => WaveResampler.Resample(new WaveAudioData(48_000, 1, [float.NaN]), 44_100));
+});
+
 Console.WriteLine($"\n{passed} offline self-tests passed.");
 
 void Run(string name, Action test)

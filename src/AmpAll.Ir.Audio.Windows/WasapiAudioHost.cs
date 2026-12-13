@@ -27,6 +27,7 @@ public sealed class WasapiAudioHost : IAsyncDisposable
     private WasapiPlayer? _player;
     private StereoFloatWaveProvider? _provider;
     private int _muted = 1;
+    private int _outputGainBits = BitConverter.SingleToInt32Bits(0.5f);
     private int _started;
     private int _disposed;
     private long _invalidCapturePackets;
@@ -78,6 +79,15 @@ public sealed class WasapiAudioHost : IAsyncDisposable
         _provider?.SetMuted(muted);
     }
 
+    /// <summary>Sets a linear output gain from 0 to 1; a -6 dB default and a -0.18 dB ceiling protect output headroom.</summary>
+    public void SetOutputGain(float gain)
+    {
+        if (!float.IsFinite(gain) || gain is < 0f or > 1f)
+            throw new ArgumentOutOfRangeException(nameof(gain), "Output gain must be finite and between 0 and 1.");
+        _provider?.SetOutputGain(gain);
+        Volatile.Write(ref _outputGainBits, BitConverter.SingleToInt32Bits(gain));
+    }
+
     /// <summary>
     /// Opens only the two explicitly supplied endpoint IDs and starts shared-mode capture/render.
     /// It does not send Line 6 control commands or access preset memory.
@@ -114,6 +124,7 @@ public sealed class WasapiAudioHost : IAsyncDisposable
 
             _provider = new StereoFloatWaveProvider(_ringBuffer, _sampleRate, _processor);
             _provider.SetMuted(IsMuted);
+            _provider.SetOutputGain(BitConverter.Int32BitsToSingle(Volatile.Read(ref _outputGainBits)));
             _player.Init(_provider);
 
             _recorder.DataAvailable += OnCaptureData;

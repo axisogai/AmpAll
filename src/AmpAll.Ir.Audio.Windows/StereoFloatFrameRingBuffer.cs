@@ -17,7 +17,7 @@ public sealed class StereoFloatFrameRingBuffer
     private long _droppedFrames;
     private long _underrunFrames;
 
-    public StereoFloatFrameRingBuffer(int capacityFrames = 16_384)
+    public StereoFloatFrameRingBuffer(int capacityFrames = 4_096)
     {
         if (capacityFrames < 2 || (capacityFrames & (capacityFrames - 1)) != 0)
             throw new ArgumentOutOfRangeException(nameof(capacityFrames), "Capacity must be a power of two and at least two frames.");

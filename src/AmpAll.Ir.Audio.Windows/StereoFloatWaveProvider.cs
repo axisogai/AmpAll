@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Threading;
+using AmpAll.Ir.Dsp;
 using NAudio.Wave;
 
 namespace AmpAll.Ir.Audio.Windows;
@@ -11,15 +12,17 @@ namespace AmpAll.Ir.Audio.Windows;
 public sealed class StereoFloatWaveProvider : IWaveProvider
 {
     private readonly StereoFloatFrameRingBuffer _ringBuffer;
+    private readonly StereoPartitionedFftConvolver? _processor;
     private int _muted = 1;
 
-    public StereoFloatWaveProvider(StereoFloatFrameRingBuffer ringBuffer, int sampleRate)
+    public StereoFloatWaveProvider(StereoFloatFrameRingBuffer ringBuffer, int sampleRate, StereoPartitionedFftConvolver? processor = null)
     {
         ArgumentNullException.ThrowIfNull(ringBuffer);
         if (sampleRate is < 8_000 or > 384_000)
             throw new ArgumentOutOfRangeException(nameof(sampleRate));
         _ringBuffer = ringBuffer;
-        WaveFormat = WaveFormat.CreateIeeeFloatWaveFormat(sampleRate, 2);
+        _processor = processor;
+        WaveFormat = NAudio.Wave.WaveFormat.CreateIeeeFloatWaveFormat(sampleRate, 2);
     }
 
     public WaveFormat WaveFormat { get; }
@@ -35,14 +38,11 @@ public sealed class StereoFloatWaveProvider : IWaveProvider
             throw new ArgumentException("Render request must contain complete stereo frames.", nameof(count));
 
         var bytes = buffer.AsSpan(offset, count);
-        if (IsMuted)
-        {
-            bytes.Clear();
-            return count;
-        }
-
         var samples = MemoryMarshal.Cast<byte, float>(bytes);
         _ringBuffer.Read(samples);
+        _processor?.Process(samples, samples);
+        if (IsMuted)
+            bytes.Clear();
         return count;
     }
 }

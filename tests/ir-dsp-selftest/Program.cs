@@ -1,4 +1,5 @@
-using System.Buffers.Binary;\nusing System.Security.Cryptography;
+using System.Buffers.Binary;
+using System.Security.Cryptography;
 using AmpAll.Ir.Dsp;
 
 var passed = 0;

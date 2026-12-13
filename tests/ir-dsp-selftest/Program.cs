@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Security.Cryptography;
+using System.Text.Json;
 using AmpAll.Ir.Dsp;
 
 var passed = 0;
@@ -168,6 +169,29 @@ static byte[] BuildWave(ushort channels, ushort bits, uint sampleRate, byte[] sa
     BinaryPrimitives.WriteUInt32LittleEndian(result.AsSpan(dataHeader + 4, 4), (uint)samples.Length);
     samples.CopyTo(result, dataHeader + 8);
     return result;
+}
+
+
+static IrLibraryIndex ReadSingleEntryIndex(string relativePath, string sha256, int frames)
+{
+    var json = JsonSerializer.SerializeToUtf8Bytes(new
+    {
+        schemaVersion = 1,
+        libraryId = "local-library",
+        entries = new[]
+        {
+            new { id = "cab-1", name = "Test Cab", relativePath, sha256, sampleRate = 44_100, channels = 1, frames }
+        }
+    });
+    return IrLibraryIndexReader.Read(json);
+}
+
+static void WithTempDirectory(Action<string> action)
+{
+    var root = Path.Combine(Path.GetTempPath(), "AmpAll-IrTests-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(root);
+    try { action(root); }
+    finally { Directory.Delete(root, recursive: true); }
 }
 
 static void AssertSequence(ReadOnlySpan<float> expected, ReadOnlySpan<float> actual)

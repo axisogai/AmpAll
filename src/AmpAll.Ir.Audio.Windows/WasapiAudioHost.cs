@@ -1,0 +1,197 @@
+using System.Buffers.Binary;
+using System.Runtime.Versioning;
+using System.Threading;
+using AmpAll.Ir.Dsp;
+using NAudio.CoreAudioApi;
+using NAudio.Wave;
+
+namespace AmpAll.Ir.Audio.Windows;
+
+/// <summary>
+/// Explicit-device WASAPI full-duplex host. It starts muted, never resolves a default endpoint,
+/// and performs no device or hardware operation until Start is called by the application.
+/// </summary>
+[SupportedOSPlatform("windows")]
+public sealed class WasapiAudioHost : IAsyncDisposable
+{
+    private readonly string _captureDeviceId;
+    private readonly string _renderDeviceId;
+    private readonly int _sampleRate;
+    private readonly int _bufferMilliseconds;
+    private readonly StereoFloatFrameRingBuffer _ringBuffer;
+    private readonly StereoPartitionedFftConvolver? _processor;
+    private MMDeviceEnumerator? _enumerator;
+    private MMDevice? _captureDevice;
+    private MMDevice? _renderDevice;
+    private WasapiRecorder? _recorder;
+    private WasapiPlayer? _player;
+    private StereoFloatWaveProvider? _provider;
+    private int _muted = 1;
+    private int _started;
+    private int _disposed;
+    private long _invalidCapturePackets;
+
+    public WasapiAudioHost(
+        string captureDeviceId,
+        string renderDeviceId,
+        int sampleRate = 48_000,
+        int bufferMilliseconds = 40,
+        int ringBufferFrames = 16_384,
+        WaveAudioData? impulseResponse = null,
+        int fftBlockSize = 256)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(captureDeviceId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(renderDeviceId);
+        if (sampleRate is < 8_000 or > 384_000)
+            throw new ArgumentOutOfRangeException(nameof(sampleRate));
+        if (bufferMilliseconds is < 10 or > 500)
+            throw new ArgumentOutOfRangeException(nameof(bufferMilliseconds));
+
+        _captureDeviceId = captureDeviceId;
+        _renderDeviceId = renderDeviceId;
+        _sampleRate = sampleRate;
+        _bufferMilliseconds = bufferMilliseconds;
+        _ringBuffer = new StereoFloatFrameRingBuffer(ringBufferFrames);
+
+        if (impulseResponse is not null)
+        {
+            var preparedIr = impulseResponse.SampleRate == sampleRate
+                ? impulseResponse
+                : WaveResampler.Resample(impulseResponse, sampleRate);
+            _processor = new StereoPartitionedFftConvolver(preparedIr, fftBlockSize);
+        }
+    }
+
+    public bool IsStarted => Volatile.Read(ref _started) != 0;
+    public bool IsMuted => Volatile.Read(ref _muted) != 0;
+    public int DspLatencySamples => _processor?.LatencySamples ?? 0;
+    public double DspLatencyMilliseconds => DspLatencySamples * 1000.0 / _sampleRate;
+    public long DroppedCaptureFrames => _ringBuffer.DroppedFrames;
+    public long RenderUnderrunFrames => _ringBuffer.UnderrunFrames;
+    public long InvalidCapturePackets => Interlocked.Read(ref _invalidCapturePackets);
+    public int BufferedFrames => _ringBuffer.AvailableFrames;
+
+    /// <summary>Explicitly enable or disable output. The initial state is always muted.</summary>
+    public void SetMuted(bool muted)
+    {
+        Volatile.Write(ref _muted, muted ? 1 : 0);
+        _provider?.SetMuted(muted);
+    }
+
+    /// <summary>
+    /// Opens only the two explicitly supplied endpoint IDs and starts shared-mode capture/render.
+    /// It does not send Line 6 control commands or access preset memory.
+    /// </summary>
+    public void Start()
+    {
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+        if (Interlocked.CompareExchange(ref _started, 1, 0) != 0)
+            throw new InvalidOperationException("Audio host is already started.");
+
+        try
+        {
+            _enumerator = new MMDeviceEnumerator();
+            _captureDevice = _enumerator.GetDevice(_captureDeviceId);
+            _renderDevice = _enumerator.GetDevice(_renderDeviceId);
+
+            var format = WaveFormat.CreateIeeeFloatWaveFormat(_sampleRate, 2);
+            _recorder = new WasapiRecorderBuilder()
+                .WithDevice(_captureDevice)
+                .WithSharedMode()
+                .WithEventSync()
+                .WithBufferLength(_bufferMilliseconds)
+                .WithFormat(format)
+                .WithMmcssThreadPriority("Pro Audio")
+                .Build();
+
+            _player = new WasapiPlayerBuilder()
+                .WithDevice(_renderDevice)
+                .WithSharedMode()
+                .WithEventSync()
+                .WithLatency(_bufferMilliseconds)
+                .WithMmcssThreadPriority("Pro Audio")
+                .Build();
+
+            _provider = new StereoFloatWaveProvider(_ringBuffer, _sampleRate, _processor);
+            _provider.SetMuted(IsMuted);
+            _player.Init(_provider);
+
+            _recorder.DataAvailable += OnCaptureData;
+            _recorder.StartRecording();
+            _player.Play();
+        }
+        catch
+        {
+            Interlocked.Exchange(ref _started, 0);
+            DisposeAsync().AsTask().GetAwaiter().GetResult();
+            throw;
+        }
+    }
+
+    private void OnCaptureData(
+        ReadOnlySpan<byte> buffer,
+        AudioClientBufferFlags flags,
+        long devicePosition,
+        long qpcPosition)
+    {
+        _ = devicePosition;
+        _ = qpcPosition;
+        if ((buffer.Length & 7) != 0)
+        {
+            Interlocked.Increment(ref _invalidCapturePackets);
+            return;
+        }
+
+        Span<float> frame = stackalloc float[2];
+        var silent = (flags & AudioClientBufferFlags.Silent) != 0;
+        for (var offset = 0; offset < buffer.Length; offset += 8)
+        {
+            if (silent)
+            {
+                frame.Clear();
+            }
+            else
+            {
+                frame[0] = BitConverter.Int32BitsToSingle(BinaryPrimitives.ReadInt32LittleEndian(buffer.Slice(offset, 4)));
+                frame[1] = BitConverter.Int32BitsToSingle(BinaryPrimitives.ReadInt32LittleEndian(buffer.Slice(offset + 4, 4)));
+                if (!float.IsFinite(frame[0])) frame[0] = 0f;
+                if (!float.IsFinite(frame[1])) frame[1] = 0f;
+            }
+
+            _ringBuffer.Write(frame);
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            return;
+
+        SetMuted(true);
+
+        if (_recorder is not null)
+        {
+            _recorder.DataAvailable -= OnCaptureData;
+            try { _recorder.StopRecording(); } catch { }
+            await _recorder.DisposeAsync().ConfigureAwait(false);
+            _recorder = null;
+        }
+
+        if (_player is not null)
+        {
+            try { _player.Stop(); } catch { }
+            await _player.DisposeAsync().ConfigureAwait(false);
+            _player = null;
+        }
+
+        _provider = null;
+        _captureDevice?.Dispose();
+        _captureDevice = null;
+        _renderDevice?.Dispose();
+        _renderDevice = null;
+        _enumerator?.Dispose();
+        _enumerator = null;
+        _ringBuffer.Reset();
+        Volatile.Write(ref _started, 0);
+    }
+}

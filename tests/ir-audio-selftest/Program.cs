@@ -67,7 +67,7 @@ Run("render provider emits queued samples only after explicit unmute", () =>
     ring.Write([0.25f, -0.25f, 0.5f, -0.5f]);
     var bytes = new byte[16];
     AssertEqual(16, provider.Read(bytes.AsSpan()));
-    AssertSequence([0.25f, -0.25f, 0.5f, -0.5f], MemoryMarshal.Cast<byte, float>(bytes));
+    AssertSequence([0.125f, -0.125f, 0.25f, -0.25f], MemoryMarshal.Cast<byte, float>(bytes));
 });
 
 

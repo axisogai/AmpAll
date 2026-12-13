@@ -1,6 +1,6 @@
 # AmpAll IR Studio — arquitetura e plano de implementação
 
-Status: proposta técnica; implementação DSP e roteamento físico ainda não iniciados.
+Status: baseline DSP offline implementada; validação do índice local de IR em CI; host de áudio e roteamento físico ainda não implementados.
 Escopo: Windows, processamento local em tempo real, sem depender de nuvem.
 
 ## 1. Objetivo
@@ -63,7 +63,7 @@ Alternativa caso o USB da AMPLIFi não forneça o ponto de sinal necessário: in
 - Rejeitar arquivos truncados, formatos inconsistentes e conteúdo não finito.
 - Biblioteca local organizada por fabricante/modelo de gabinete/microfone, com tags livres; não redistribuir IRs protegidas sem licença.
 
-## 7. Contrato de metadados local (rascunho)
+## 7. Contrato de metadados local (associação preset/IR)
 
 Exemplo ilustrativo:
 
@@ -82,6 +82,21 @@ Exemplo ilustrativo:
   }
 }
 ```
+
+
+### 7.1 Índice da biblioteca local
+
+O arquivo `schemas/ir-library-v1.schema.json` define o índice de biblioteca versão 1. O leitor correspondente (`IrLibraryIndexReader`) valida versão, IDs exclusivos, nomes, metadados de áudio e campos opcionais.
+
+Antes de disponibilizar uma IR para processamento, a validação:
+- aceita apenas caminhos WAV relativos e normalizados dentro da raiz da biblioteca;
+- rejeita caminhos absolutos, segmentos `.`/`..`, separadores invertidos e links simbólicos/reparse points nos segmentos;
+- limita o tamanho do arquivo antes de carregá-lo em memória;
+- calcula SHA-256 e compara com o índice;
+- abre o WAV com o leitor estrito e confere taxa, canais e frames;
+- retorna estados explícitos (`Valid`, `MissingFile`, `UnsafePath`, `HashMismatch`, `InvalidAudio`, `MetadataMismatch`).
+
+Qualquer estado diferente de `Valid` significa que a entrada deve permanecer em bypass. A validação é somente leitura: não altera nem regrava os arquivos da biblioteca. O índice e o esquema são metadados da biblioteca; não substituem o contrato separado de associação de IR a um preset local.
 
 O exemplo não representa uma IR incluída. Caminhos devem ser relativos à biblioteca do usuário; nenhuma IR será baixada automaticamente. Ausência ou hash divergente deve resultar em aviso e bypass seguro, nunca em substituição silenciosa.
 

@@ -1,6 +1,6 @@
 # AmpAll IR Studio — arquitetura e plano de implementação
 
-Status: DSP offline com FIR de referência e convolução FFT particionada implementadas; validação do índice local de IR e equivalência DSP cobertas por CI; host de áudio e roteamento físico ainda não implementados.
+Status: DSP offline com FIR de referência, FFT particionada mono/estéreo e resampling windowed-sinc implementados; validação de biblioteca e equivalência DSP cobertas por CI; host de áudio e roteamento físico ainda não implementados.
 Escopo: Windows, processamento local em tempo real, sem depender de nuvem.
 
 ## 1. Objetivo
@@ -50,17 +50,18 @@ Alternativa caso o USB da AMPLIFi não forneça o ponto de sinal necessário: in
 - Implementado: `FirConvolver` como referência FIR direta e `PartitionedFftConvolver` mono com FFT particionada uniforme e overlap-save.
 - O convolver FFT aceita blocos de 32 a 2.048 amostras (potências de dois), IRs até 1.048.576 taps e declara latência fixa igual ao tamanho do bloco. O padrão inicial é 256 amostras (aprox. 5,8 ms a 44,1 kHz), sem incluir buffers do driver/dispositivo.
 - `Process` usa buffers pré-alocados e não cria objetos/arrays por chamada; parsing WAV, validação SHA-256 e preparação das partições FFT ocorrem fora do processamento de áudio.
-- `StereoPartitionedFftConvolver` também está implementado: mantém dois motores independentes, duplica IR mono para L/R ou separa canais de IR estéreo. Continua sendo dual-mono, não uma matriz 2x2 de crossfeed.
+- `StereoPartitionedFftConvolver` mantém dois motores independentes, duplica IR mono para L/R ou separa canais de IR estéreo. Continua sendo dual-mono, não uma matriz 2x2 de crossfeed.
+- `WaveResampler` converte IRs mono/estéreo entre 8 e 384 kHz por sinc com janela Hann (raio padrão de 24 amostras), somente no carregamento offline; limita a saída a 30 milhões de frames e valida amostras finitas.
 - Troca de IR deve preparar o novo estado em thread de trabalho e efetuar a troca em fronteira segura de bloco; nunca liberar buffers ainda usados pelo callback.
-- CI executa 33 testes offline determinísticos, incluindo comparação da FFT particionada mono/estéreo com a FIR direta em IRs multi-partição e comprimentos de partição de fronteira, blocos irregulares, reset, ausência de alocações gerenciadas no `Process`, validação de índice, SHA-256 e WAV.
-- Benchmark informativo no runner Windows do GitHub Actions (4.096 amostras, bloco 256): IR de 256 taps — FIR 1,619 ms / FFT 1,005 ms (1,61x); 1.024 taps — 7,430 ms / 1,990 ms (3,73x); 4.096 taps — 50,687 ms / 1,310 ms (38,68x). É uma execução isolada em máquina compartilhada, sem aquecimento/estatística de produção; serve apenas para confirmar a vantagem crescente da FFT em IRs longas, não para certificar tempo real.
+- CI executa 38 testes offline determinísticos, incluindo comparação da FFT particionada mono/estéreo com a FIR direta em IRs multi-partição e comprimentos de partição de fronteira, blocos irregulares, reset, ausência de alocações gerenciadas no `Process`, validação de índice, SHA-256 e WAV.
+- Benchmark informativo no runner Windows do GitHub Actions (4.096 amostras, bloco 256): em uma execução recente, IR de 4.096 taps — FIR 63,175 ms / FFT 1,729 ms (36,53x). Os resultados para IRs menores variam bastante entre execuções (ruído de máquina compartilhada/JIT); não são um benchmark de produção nem certificam operação em tempo real.
 - Medir underruns, xruns e latência real apenas no host e no PC/driver finais; não prometer latência baixa antes dessas medições.
 
 ## 6. Formatos e limites iniciais
 
 - Entrada: WAV PCM 16/24/32-bit ou IEEE float 32-bit.
 - IR mono ou estéreo; mono poderá ser aplicado aos dois canais, com regra explícita de roteamento.
-- Taxas de arquivo diferentes da taxa de áudio serão convertidas durante o carregamento.
+- Taxas de arquivo diferentes da taxa de áudio são convertidas durante o carregamento pelo `WaveResampler`; a qualidade e o custo devem ser medidos com as bibliotecas reais de IR.
 - Limite de duração e tamanho do arquivo configurável e validado antes de alocar memória.
 - Rejeitar arquivos truncados, formatos inconsistentes e conteúdo não finito.
 - Biblioteca local organizada por fabricante/modelo de gabinete/microfone, com tags livres; não redistribuir IRs protegidas sem licença.

@@ -81,6 +81,24 @@ public static class IrLibraryIndexReader
             if (sampleRate is < 8_000 or > 384_000 || channels is not (1 or 2) || frames is < 1 or > 30_000_000)
                 throw new InvalidDataException($"IR '{id}' has invalid audio metadata.");
 
+            ValidateOptionalString(item, "author", 120);
+            ValidateOptionalString(item, "license", 500);
+            if (item.TryGetProperty("tags", out var tags))
+            {
+                if (tags.ValueKind != JsonValueKind.Array || tags.GetArrayLength() > 32)
+                    throw new InvalidDataException($"IR '{id}' tags must be an array with at most 32 values.");
+
+                var uniqueTags = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var tag in tags.EnumerateArray())
+                {
+                    if (tag.ValueKind != JsonValueKind.String)
+                        throw new InvalidDataException($"IR '{id}' contains a non-string tag.");
+                    var tagValue = tag.GetString()!;
+                    if (string.IsNullOrWhiteSpace(tagValue) || tagValue.Length > 40 || !uniqueTags.Add(tagValue))
+                        throw new InvalidDataException($"IR '{id}' contains an empty, oversized, or duplicated tag.");
+                }
+            }
+
             entries.Add(new IrLibraryEntry(id, name, relativePath, hash, sampleRate, channels, frames));
         }
 
@@ -163,7 +181,15 @@ public static class IrLibraryIndexReader
     }
 
 
-    private static bool HasReparsePointInPath(string root, string fullPath)
+
+    private static void ValidateOptionalString(JsonElement element, string name, int maximumLength)
+    {
+        if (!element.TryGetProperty(name, out var value))
+            return;
+        if (value.ValueKind != JsonValueKind.String || value.GetString()!.Length > maximumLength)
+            throw new InvalidDataException($"IR library property '{name}' must be a string no longer than {maximumLength} characters.");
+    }
+\n    private static bool HasReparsePointInPath(string root, string fullPath)
     {
         var relative = Path.GetRelativePath(root, fullPath);
         var current = root;

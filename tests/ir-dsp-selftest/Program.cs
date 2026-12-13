@@ -294,6 +294,33 @@ Run("partitioned FFT Process performs no managed allocations after warm-up", () 
     AssertEqual(0L, allocated);
 });
 
+
+Run("stereo partitioned FFT matches direct stereo FIR with dual-mono and stereo IRs", () =>
+{
+    foreach (var ir in new[]
+    {
+        new WaveAudioData(44_100, 1, [1f, 0.25f, -0.125f]),
+        new WaveAudioData(44_100, 2, [1f, 0.5f, 0.25f, -0.25f, -0.125f, 0.125f])
+    })
+    {
+        var input = new float[512];
+        var random = new Random(ir.Channels);
+        for (var i = 0; i < input.Length; i++)
+            input[i] = (float)(random.NextDouble() * 2.0 - 1.0);
+        var expected = new float[input.Length];
+        new StereoFirConvolver(ir).Process(input, expected);
+        var actual = new float[input.Length];
+        var fft = new StereoPartitionedFftConvolver(ir, blockSize: 32);
+        fft.Process(input, actual);
+        for (var i = 0; i < actual.Length; i++)
+        {
+            var delayed = i < 64 ? 0f : expected[i - 64];
+            if (MathF.Abs(delayed - actual[i]) > 2e-4f)
+                throw new InvalidOperationException($"Stereo FFT mismatch at interleaved sample {i}.");
+        }
+    }
+});
+
 Console.WriteLine($"\n{passed} offline self-tests passed.");
 
 void Run(string name, Action test)

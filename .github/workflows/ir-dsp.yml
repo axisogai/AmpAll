@@ -34,6 +34,15 @@ jobs:
         run: dotnet build --configuration Release src/AmpAll.Ir.Audio.Windows/AmpAll.Ir.Audio.Windows.csproj
       - name: Build WPF IR Studio without opening devices
         run: dotnet build --configuration Release src/AmpAll.Ir.Studio.Windows/AmpAll.Ir.Studio.Windows.csproj
+      - name: Publish Windows x64 standalone application
+        run: dotnet publish --configuration Release --runtime win-x64 --self-contained true src/AmpAll.Ir.Studio.Windows/AmpAll.Ir.Studio.Windows.csproj --output ${{ runner.temp }}/AmpAll-IR-Studio-win-x64
+      - name: Upload Windows x64 application
+        uses: actions/upload-artifact@v4
+        with:
+          name: AmpAll-IR-Studio-win-x64
+          path: ${{ runner.temp }}/AmpAll-IR-Studio-win-x64/**
+          if-no-files-found: error
+          retention-days: 14
       - name: Run offline audio host self-tests
         run: dotnet run --configuration Release --project tests/ir-audio-selftest/ir-audio-selftest.csproj
       - name: Run deterministic DSP self-tests

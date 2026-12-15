@@ -312,6 +312,21 @@ Run("preset-to-IR association rejects an IR that has not passed library validati
     AssertEqual(false, result.CanActivate);
 });
 
+Run("preset-to-IR association rejects forged or mismatched validation records", () =>
+{
+    var entry = new IrLibraryEntry("cab-1", "Cab", "cab.wav", new string('A', 64), 44_100, 1, 1);
+    var index = new IrLibraryIndex(1, "local-library", [entry]);
+    var differentEntry = entry with { Sha256 = new string('B', 64) };
+    var forged = new[] { new IrLibraryValidationResult(differentEntry, IrLibraryEntryStatus.Valid, "cab.wav", null) };
+    var result = PresetIrAssociationReader.Resolve(ReadAssociation(), "preset-1", index, forged);
+    AssertEqual(PresetIrAssociationStatus.IrNotValidated, result.Status);
+
+    var unsupportedAssociation = ReadAssociation() with { SchemaVersion = 2 };
+    result = PresetIrAssociationReader.Resolve(unsupportedAssociation, "preset-1", index,
+        [new IrLibraryValidationResult(entry, IrLibraryEntryStatus.Valid, "cab.wav", null)]);
+    AssertEqual(PresetIrAssociationStatus.IrNotValidated, result.Status);
+});
+
 Run("partitioned FFT matches direct FIR across partitions and irregular chunks", () =>
 {
     const int blockSize = 64;

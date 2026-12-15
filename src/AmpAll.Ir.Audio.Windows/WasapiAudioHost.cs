@@ -33,6 +33,7 @@ public sealed class WasapiAudioHost : IAsyncDisposable
     private int _disposed;
     private long _invalidCapturePackets;
     private int _inputPeakBits;
+    private string? _shutdownError;
 
     public WasapiAudioHost(
         string captureDeviceId,
@@ -80,6 +81,7 @@ public sealed class WasapiAudioHost : IAsyncDisposable
     public int BufferedFrames => _ringBuffer.AvailableFrames;
     public float InputPeak => BitConverter.Int32BitsToSingle(Volatile.Read(ref _inputPeakBits));
     public float OutputPeak => _provider?.OutputPeak ?? 0f;
+    public string? ShutdownError => Volatile.Read(ref _shutdownError);
 
     /// <summary>Explicitly enable or disable output. The initial state is always muted.</summary>
     public void SetMuted(bool muted)
@@ -211,30 +213,36 @@ public sealed class WasapiAudioHost : IAsyncDisposable
             return;
 
         SetMuted(true);
+        Exception? cleanupError = null;
 
         if (_recorder is not null)
         {
             _recorder.DataAvailable -= OnCaptureData;
-            try { _recorder.StopRecording(); } catch { }
-            await _recorder.DisposeAsync().ConfigureAwait(false);
+            try { _recorder.StopRecording(); } catch (Exception ex) { cleanupError ??= ex; }
+            try { await _recorder.DisposeAsync().ConfigureAwait(false); }
+            catch (Exception ex) { cleanupError ??= ex; }
             _recorder = null;
         }
 
         if (_player is not null)
         {
-            try { _player.Stop(); } catch { }
-            await _player.DisposeAsync().ConfigureAwait(false);
+            try { _player.Stop(); } catch (Exception ex) { cleanupError ??= ex; }
+            try { await _player.DisposeAsync().ConfigureAwait(false); }
+            catch (Exception ex) { cleanupError ??= ex; }
             _player = null;
         }
 
         _provider = null;
-        _captureDevice?.Dispose();
+        try { _captureDevice?.Dispose(); } catch (Exception ex) { cleanupError ??= ex; }
         _captureDevice = null;
-        _renderDevice?.Dispose();
+        try { _renderDevice?.Dispose(); } catch (Exception ex) { cleanupError ??= ex; }
         _renderDevice = null;
-        _enumerator?.Dispose();
+        try { _enumerator?.Dispose(); } catch (Exception ex) { cleanupError ??= ex; }
         _enumerator = null;
+
         _ringBuffer.Reset();
         Volatile.Write(ref _started, 0);
+        if (cleanupError is not null)
+            Volatile.Write(ref _shutdownError, cleanupError.Message);
     }
 }

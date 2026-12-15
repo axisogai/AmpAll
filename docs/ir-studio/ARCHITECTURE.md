@@ -86,7 +86,7 @@ O CI compila o host e a interface WPF e executa treze testes de áudio offline s
 
 ## 7. Contrato de metadados local (associação preset/IR)
 
-O esquema `schemas/preset-ir-association-v1.schema.json` define a associação local versão 1. A especificação operacional está em [PRESET-IR-CONTRACT.md](PRESET-IR-CONTRACT.md). A associação referencia `presetId`, `irLibraryId`, `irId` e `irSha256`; não armazena caminhos de arquivos nem parâmetros DSP ainda não implementados.
+O esquema `schemas/preset-ir-association-v1.schema.json` define a associação local versão 1. A identidade de arquivo é calculada por `LocalPresetIdentity.FromBytes`: `sha256-` + SHA-256 hexadecimal minúsculo dos bytes exatos. Cópias byte a byte iguais compartilham a identidade; qualquer alteração no arquivo gera uma identidade nova. Isso evita associação silenciosa entre versões diferentes do preset, mas não substitui a validação estrutural/proveniência do parser. Um ID persistente através de edições exigiria manifesto local explícito, não inferência por nome de arquivo ou slot. A especificação operacional está em [PRESET-IR-CONTRACT.md](PRESET-IR-CONTRACT.md). A associação referencia `presetId`, `irLibraryId`, `irId` e `irSha256`; não armazena caminhos de arquivos nem parâmetros DSP ainda não implementados.
 
 
 ### 7.1 Índice da biblioteca local

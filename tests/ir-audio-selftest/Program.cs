@@ -26,6 +26,24 @@ Run("ring buffer drops newest frames on overflow and reports underflow", () =>
     AssertEqual(1L, ring.UnderrunFrames);
 });
 
+Run("ring buffer preserves frame order across wraparound and batch overflow", () =>
+{
+    var ring = new StereoFloatFrameRingBuffer(4);
+    AssertEqual(3, ring.Write([1f, -1f, 2f, -2f, 3f, -3f]));
+
+    var first = new float[4];
+    AssertEqual(2, ring.Read(first));
+    AssertSequence([1f, -1f, 2f, -2f], first);
+
+    AssertEqual(3, ring.Write([4f, -4f, 5f, -5f, 6f, -6f, 7f, -7f]));
+    AssertEqual(1L, ring.DroppedFrames);
+
+    var wrapped = new float[8];
+    AssertEqual(4, ring.Read(wrapped));
+    AssertSequence([3f, -3f, 4f, -4f, 5f, -5f, 6f, -6f], wrapped);
+    AssertEqual(0, ring.AvailableFrames);
+});
+
 Run("ring buffer reset clears samples and counters", () =>
 {
     var ring = new StereoFloatFrameRingBuffer(2);

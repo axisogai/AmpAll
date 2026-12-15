@@ -1,6 +1,8 @@
 using System.Buffers.Binary;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using AmpAll.Ir.Dsp;
 
 var passed = 0;
@@ -248,6 +250,11 @@ Run("preset-to-IR association rejects unsupported versions and unknown propertie
         enabled = true, filePath = "C:/outside.wav"
     });
     AssertThrows<InvalidDataException>(() => PresetIrAssociationReader.Read(unknown));
+
+    var duplicateProperty = Encoding.UTF8.GetBytes(
+        "{\\"schemaVersion\\":1,\\"associationId\\":\\"assoc-1\\",\\"presetId\\":\\"preset-1\\",\\"irLibraryId\\":\\"local-library\\",\\"irId\\":\\"cab-1\\",\\"irSha256\\":\\"" +
+        new string('A', 64) + "\\",\\"enabled\\":true,\\"enabled\\":false}");
+    AssertThrows<InvalidDataException>(() => PresetIrAssociationReader.Read(duplicateProperty));
 });
 
 Run("preset-to-IR association rejects an oversized document", () =>
@@ -373,7 +380,11 @@ Run("preset-to-IR association store rejects noncanonical filenames and duplicate
 
     WithTempDirectory(root =>
     {
-        var options = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+        var options = new JsonSerializerOptions
+        {
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+            DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
+        };
         var json = JsonSerializer.SerializeToUtf8Bytes(ReadAssociation(), options);
         File.WriteAllBytes(Path.Combine(root, "assoc-1.json"), json);
         var uppercase = JsonSerializer.SerializeToUtf8Bytes(ReadAssociation() with { AssociationId = "ASSOC-1" }, options);

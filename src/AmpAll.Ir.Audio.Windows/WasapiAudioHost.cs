@@ -72,6 +72,7 @@ public sealed class WasapiAudioHost : IAsyncDisposable
     public bool IsStarted => Volatile.Read(ref _started) != 0;
     public bool IsMuted => Volatile.Read(ref _muted) != 0;
     public int DspLatencySamples => _processor.LatencySamples;
+    public bool IsIrTransitioning => _processor.IsTransitioning;
     public double DspLatencyMilliseconds => DspLatencySamples * 1000.0 / _sampleRate;
     public long DroppedCaptureFrames => _ringBuffer.DroppedFrames;
     public long RenderUnderrunFrames => _ringBuffer.UnderrunFrames;

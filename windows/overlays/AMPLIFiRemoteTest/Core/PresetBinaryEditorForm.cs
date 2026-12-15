@@ -2,6 +2,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -39,6 +40,7 @@ namespace AMPLIFiRemoteTest
         private bool _hasUnsavedChanges;
         private readonly Button _saveButton = new Button { Text = "Salvar como novo arquivo...", AutoSize = true };
         private readonly Button _registryButton = new Button { Text = "Catálogo de efeitos JSON...", AutoSize = true };
+        private readonly Button _irStudioButton = new Button { Text = "Abrir IR Studio...", AutoSize = true };
 
         public PresetBinaryEditorForm(string presetPath, string symbolIndexPath)
         {
@@ -53,11 +55,12 @@ namespace AMPLIFiRemoteTest
             header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             header.Controls.Add(new Label { Text = "Nome do preset:", AutoSize = true, Anchor = AnchorStyles.Left }, 0, 0);
             header.Controls.Add(_name, 1, 0);
-            var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = false };
+            var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = true };
             var save = _saveButton;
             var close = new Button { Text = "Fechar", AutoSize = true };
             buttons.Controls.Add(save);
             buttons.Controls.Add(_registryButton);
+            buttons.Controls.Add(_irStudioButton);
             buttons.Controls.Add(close);
             header.Controls.Add(buttons, 1, 1);
             header.Controls.Add(new Label { Text = "Somente local:", AutoSize = true, ForeColor = System.Drawing.Color.DarkGreen, Anchor = AnchorStyles.Left }, 0, 1);
@@ -77,6 +80,7 @@ namespace AMPLIFiRemoteTest
 
             save.Click += (_, _) => SaveAsNewFile();
             _registryButton.Click += (_, _) => OpenEffectRegistry();
+            _irStudioButton.Click += (_, _) => LaunchIrStudio();
             close.Click += (_, _) => Close();
             FormClosing += ConfirmDiscardUnsavedChanges;
             _name.TextChanged += (_, _) =>
@@ -224,6 +228,47 @@ namespace AMPLIFiRemoteTest
             }
         }
 
+
+        private void LaunchIrStudio()
+        {
+            if (_hasUnsavedChanges)
+            {
+                MessageBox.Show(this,
+                    "Existem alterações em memória que ainda não foram salvas. Salve a cópia local como um novo arquivo, feche este editor e reabra a cópia antes de iniciar o IR Studio. Assim, a associação será vinculada exatamente aos bytes do arquivo salvo.",
+                    "Preset com alterações não salvas", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            using (var dialog = new OpenFileDialog
+            {
+                Title = "Localizar AmpAll IR Studio",
+                Filter = "AmpAll IR Studio (AmpAll.Ir.Studio.Windows.exe)|AmpAll.Ir.Studio.Windows.exe|Executáveis (*.exe)|*.exe",
+                CheckFileExists = true,
+                Multiselect = false
+            })
+            {
+                if (dialog.ShowDialog(this) != DialogResult.OK) return;
+                try
+                {
+                    var presetPath = Path.GetFullPath(_sourcePath);
+                    var executablePath = Path.GetFullPath(dialog.FileName);
+                    var startInfo = new ProcessStartInfo
+                    {
+                        FileName = executablePath,
+                        Arguments = "--preset-file \"" + presetPath + "\"",
+                        WorkingDirectory = Path.GetDirectoryName(executablePath) ?? AppDomain.CurrentDomain.BaseDirectory,
+                        UseShellExecute = false
+                    };
+                    Process.Start(startInfo);
+                    _status.Text = "IR Studio iniciado com a identidade do arquivo local. Nenhum dispositivo foi aberto pelo editor.";
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(this, "Não foi possível iniciar o IR Studio.\n\n" + ex.Message,
+                        "Falha ao iniciar IR Studio", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
+            }
+        }
 
         private void OpenEffectRegistry()
         {

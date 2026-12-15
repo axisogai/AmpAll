@@ -445,6 +445,13 @@ Run("resampler preserves samples when sample rates already match", () =>
     AssertEqual(false, ReferenceEquals(source.Samples, result.Samples));
 });
 
+Run("resampler rejects an oversized source even when sample rates match", () =>
+{
+    var source = new WaveAudioData(48_000, 1,
+        new float[WaveResampler.MaximumOutputFrames + 1]);
+    AssertThrows<InvalidDataException>(() => WaveResampler.Resample(source, 48_000));
+});
+
 Run("resampler preserves low-frequency energy while downsampling", () =>
 {
     const int sourceRate = 48_000;

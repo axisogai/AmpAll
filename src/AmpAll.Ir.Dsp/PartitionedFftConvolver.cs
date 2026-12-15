@@ -29,7 +29,10 @@ public sealed class PartitionedFftConvolver
     {
         if (impulse.IsEmpty)
             throw new ArgumentException("The impulse response cannot be empty.", nameof(impulse));
-        if (maximumTaps <= 0 || impulse.Length > maximumTaps)
+        if (maximumTaps is <= 0 or > MaximumImpulseTaps)
+            throw new ArgumentOutOfRangeException(nameof(maximumTaps),
+                $"Maximum taps must be between 1 and {MaximumImpulseTaps}.");
+        if (impulse.Length > maximumTaps)
             throw new ArgumentOutOfRangeException(nameof(impulse), $"IR length must be between 1 and {maximumTaps} taps.");
         if (blockSize is < 32 or > 2048 || (blockSize & (blockSize - 1)) != 0)
             throw new ArgumentOutOfRangeException(nameof(blockSize), "Block size must be a power of two between 32 and 2048.");

@@ -1,6 +1,6 @@
 # Local preset-to-IR association contract
 
-Status: schema v1, strict JSON reader and fail-closed in-memory resolver are implemented and covered by offline tests. Atomic persistence, UI editing and preset-file integration are not implemented yet.
+Status: schema v1, strict JSON reader, fail-closed resolver and atomic local file store are implemented and covered by offline tests. UI editing and preset-file integration are not implemented yet.
 
 ## Purpose
 
@@ -9,6 +9,8 @@ This contract links a **local AmpAll preset identity** to one entry in a validat
 Schema: `schemas/preset-ir-association-v1.schema.json`.
 
 Runtime implementation: `PresetIrAssociationReader` parses the document and resolves it against the selected preset, an `IrLibraryIndex`, and the exact validation results returned by `IrLibraryIndexReader.ValidateFiles`. It returns `Ready` only when all identities and hashes match and the exact library entry has a single `Valid` result. The resolver does not open files itself or communicate with hardware.
+
+Persistence implementation: `PresetIrAssociationStore` stores one JSON document per association ID in a dedicated local directory. It validates the current catalog before saving, writes and flushes a temporary file in the destination directory, then atomically replaces the target. Reads reject malformed/oversized files, symbolic links, noncanonical filenames and case-insensitive duplicate IDs. A corrupt catalog is not partially or silently accepted.
 
 ## Reference model
 

@@ -20,6 +20,8 @@ public static class WaveResampler
         if (source.Channels is not (1 or 2) || source.Samples.Length == 0 ||
             source.Samples.Length % source.Channels != 0)
             throw new ArgumentException("Source audio must contain complete mono or stereo frames.", nameof(source));
+        if (source.FrameCount > MaximumOutputFrames)
+            throw new InvalidDataException("Source IR exceeds the configured frame limit.");
         if (radius is < 8 or > MaximumRadius)
             throw new ArgumentOutOfRangeException(nameof(radius), $"Sinc radius must be between 8 and {MaximumRadius}.");
 

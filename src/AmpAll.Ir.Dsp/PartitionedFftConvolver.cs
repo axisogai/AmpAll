@@ -9,6 +9,8 @@ namespace AmpAll.Ir.Dsp;
 /// </summary>
 public sealed class PartitionedFftConvolver
 {
+    public const int MaximumImpulseTaps = 1_048_576;
+
     private readonly int _blockSize;
     private readonly int _fftSize;
     private readonly int _partitionCount;
@@ -23,7 +25,7 @@ public sealed class PartitionedFftConvolver
     private int _outputRead;
     private int _spectrumHead = -1;
 
-    public PartitionedFftConvolver(ReadOnlySpan<float> impulse, int blockSize = 256, int maximumTaps = 1_048_576)
+    public PartitionedFftConvolver(ReadOnlySpan<float> impulse, int blockSize = 256, int maximumTaps = MaximumImpulseTaps)
     {
         if (impulse.IsEmpty)
             throw new ArgumentException("The impulse response cannot be empty.", nameof(impulse));

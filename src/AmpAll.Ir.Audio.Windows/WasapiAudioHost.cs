@@ -204,26 +204,40 @@ public sealed class WasapiAudioHost : IAsyncDisposable
             return;
         }
 
-        Span<float> frame = stackalloc float[2];
+        const int batchFrames = 512;
+        Span<float> batch = stackalloc float[batchFrames * 2];
         var silent = (flags & AudioClientBufferFlags.Silent) != 0;
+        var totalFrames = buffer.Length / 8;
         var peak = 0f;
-        for (var offset = 0; offset < buffer.Length; offset += 8)
+
+        for (var firstFrame = 0; firstFrame < totalFrames; firstFrame += batchFrames)
         {
+            var frames = Math.Min(batchFrames, totalFrames - firstFrame);
+            var samples = batch[..(frames * 2)];
+
             if (silent)
             {
-                frame.Clear();
+                samples.Clear();
             }
             else
             {
-                frame[0] = BitConverter.Int32BitsToSingle(BinaryPrimitives.ReadInt32LittleEndian(buffer.Slice(offset, 4)));
-                frame[1] = BitConverter.Int32BitsToSingle(BinaryPrimitives.ReadInt32LittleEndian(buffer.Slice(offset + 4, 4)));
-                if (!float.IsFinite(frame[0])) frame[0] = 0f;
-                if (!float.IsFinite(frame[1])) frame[1] = 0f;
+                for (var frame = 0; frame < frames; frame++)
+                {
+                    var offset = (firstFrame + frame) * 8;
+                    var left = BitConverter.Int32BitsToSingle(BinaryPrimitives.ReadInt32LittleEndian(buffer.Slice(offset, 4)));
+                    var right = BitConverter.Int32BitsToSingle(BinaryPrimitives.ReadInt32LittleEndian(buffer.Slice(offset + 4, 4)));
+                    if (!float.IsFinite(left)) left = 0f;
+                    if (!float.IsFinite(right)) right = 0f;
+
+                    samples[frame * 2] = left;
+                    samples[frame * 2 + 1] = right;
+                    peak = Math.Max(peak, Math.Max(Math.Abs(left), Math.Abs(right)));
+                }
             }
 
-            peak = Math.Max(peak, Math.Max(Math.Abs(frame[0]), Math.Abs(frame[1])));
-            _ringBuffer.Write(frame);
+            _ringBuffer.Write(samples);
         }
+
         Volatile.Write(ref _inputPeakBits, BitConverter.SingleToInt32Bits(peak));
     }
 

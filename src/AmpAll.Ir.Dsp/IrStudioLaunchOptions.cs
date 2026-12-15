@@ -35,8 +35,8 @@ public sealed record IrStudioLaunchOptions(string? PresetFilePath)
                 throw new ArgumentException($"Unknown IR Studio launch argument: {argument}.", nameof(arguments));
             }
 
-            if (string.IsNullOrWhiteSpace(presetPath))
-                throw new ArgumentException("The --preset-file path cannot be empty.", nameof(arguments));
+            if (string.IsNullOrWhiteSpace(presetPath) || presetPath.StartsWith("--", StringComparison.Ordinal))
+                throw new ArgumentException("The --preset-file option requires a valid path.", nameof(arguments));
         }
 
         return new IrStudioLaunchOptions(Path.GetFullPath(presetPath!));

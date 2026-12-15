@@ -326,7 +326,7 @@ Run("live convolution swap crossfades from dry to a prepared IR", () =>
 {
     var switcher = new StereoConvolutionSwitcher(transitionFrames: 4, dryDelayFrames: 32);
     switcher.RequestSwap(new StereoPartitionedFftConvolver(
-        new WaveAudioData(48_000, 1, [1f]), blockSize: 32));
+        new WaveAudioData(48_000, 1, [0f]), blockSize: 32));
 
     var input = new float[64 * 2];
     Array.Fill(input, 1f);

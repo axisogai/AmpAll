@@ -260,7 +260,7 @@ Run("preset-to-IR association rejects unsupported versions and unknown propertie
         irId = "cab-1",
         irSha256 = new string('A', 64),
         enabled = true
-    }).Replace("\\"enabled\\":true", "\\"enabled\\":true,\\"enabled\\":false", StringComparison.Ordinal));
+    }).Replace("""enabled":true""", """enabled":true,"enabled":false""", StringComparison.Ordinal));
     AssertThrows<InvalidDataException>(() => PresetIrAssociationReader.Read(duplicateProperty));
 });
 

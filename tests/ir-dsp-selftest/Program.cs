@@ -322,6 +322,56 @@ Run("stereo partitioned FFT matches direct stereo FIR with dual-mono and stereo 
 });
 
 
+Run("live convolution swap crossfades from dry to a prepared IR", () =>
+{
+    var switcher = new StereoConvolutionSwitcher(transitionFrames: 4);
+    switcher.RequestSwap(new StereoPartitionedFftConvolver(
+        new WaveAudioData(48_000, 1, [1f]), blockSize: 32));
+
+    var input = new float[64 * 2];
+    Array.Fill(input, 1f);
+    var output = new float[input.Length];
+    switcher.Process(input, output);
+
+    AssertSequence([0.75f, 0.75f, 0.5f, 0.5f, 0.25f, 0.25f, 0f, 0f], output.AsSpan(0, 8));
+    AssertNear(1f, output[64]);
+    AssertNear(1f, output[65]);
+    AssertEqual(false, switcher.IsTransitioning);
+});
+
+Run("live convolution swap crossfades from IR to dry bypass", () =>
+{
+    var switcher = new StereoConvolutionSwitcher(
+        new StereoPartitionedFftConvolver(new WaveAudioData(48_000, 1, [1f]), blockSize: 32),
+        transitionFrames: 4);
+    var warmup = new float[64 * 2];
+    Array.Fill(warmup, 1f);
+    var warmupOutput = new float[warmup.Length];
+    switcher.Process(warmup, warmupOutput);
+    AssertNear(1f, warmupOutput[64]);
+
+    switcher.RequestSwap(null);
+    var input = new float[8];
+    Array.Fill(input, 1f);
+    var output = new float[8];
+    switcher.Process(input, output);
+    AssertSequence([1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f], output);
+    AssertEqual(false, switcher.IsTransitioning);
+});
+
+Run("live convolution processing performs no managed allocations", () =>
+{
+    var switcher = new StereoConvolutionSwitcher(
+        new StereoPartitionedFftConvolver(new WaveAudioData(48_000, 1, [1f, 0.25f]), blockSize: 32));
+    var input = new float[256];
+    var output = new float[256];
+    switcher.Process(input, output);
+    var before = GC.GetAllocatedBytesForCurrentThread();
+    for (var i = 0; i < 32; i++)
+        switcher.Process(input, output);
+    AssertEqual(0L, GC.GetAllocatedBytesForCurrentThread() - before);
+});
+
 Run("offline FIR versus partitioned FFT benchmark (informational)", () =>
 {
     const int sampleCount = 4_096;

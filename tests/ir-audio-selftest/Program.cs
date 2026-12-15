@@ -100,6 +100,16 @@ Run("WASAPI host construction is muted and does not start devices", () =>
     host.DisposeAsync().AsTask().GetAwaiter().GetResult();
 });
 
+Run("WASAPI host disposal is idempotent and rejects IR changes afterward", () =>
+{
+    var ir = new AmpAll.Ir.Dsp.WaveAudioData(48_000, 1, [1f]);
+    var host = new WasapiAudioHost("explicit-capture-id", "explicit-render-id");
+    host.DisposeAsync().AsTask().GetAwaiter().GetResult();
+    AssertThrows<ObjectDisposedException>(() => host.SetImpulseResponse(ir));
+    host.DisposeAsync().AsTask().GetAwaiter().GetResult();
+    AssertEqual(false, host.IsStarted);
+});
+
 Console.WriteLine($"\n{passed} offline audio self-tests passed.");
 
 void Run(string name, Action test)

@@ -75,7 +75,10 @@ public sealed class WasapiAudioHost : IAsyncDisposable
     public int DspLatencySamples => _processor.LatencySamples;
     public bool IsIrTransitioning => _processor.IsTransitioning;
     public double DspLatencyMilliseconds => DspLatencySamples * 1000.0 / _sampleRate;
+    /// <summary>Capture frames rejected because the input ring buffer was full; this is not a device xrun counter.</summary>
     public long DroppedCaptureFrames => _ringBuffer.DroppedFrames;
+
+    /// <summary>Render frames filled with silence because the input ring buffer lacked data; this is not a WASAPI driver xrun counter.</summary>
     public long RenderUnderrunFrames => _ringBuffer.UnderrunFrames;
     public long InvalidCapturePackets => Interlocked.Read(ref _invalidCapturePackets);
     public int BufferedFrames => _ringBuffer.AvailableFrames;

@@ -166,3 +166,10 @@ O resolvedor não acessa arquivos diretamente nem substitui a validação de `Ir
 5. A primeira versão deve incluir apenas IR de gabinete ou também permitir IRs de sala/reverb?
 
 Estas questões não bloqueiam os testes DSP offline, mas bloqueiam a promessa de uma rota USB final e a validação tonal.
+
+
+### Main Windows preset editor handoff
+
+The .NET Framework 4.8 preset editor launches the separate .NET 10 WPF IR Studio through a versioned command-line contract: `--preset-file "<absolute local path>"`. It asks the user to locate the IR Studio executable, refuses the handoff if the editor has unsaved in-memory changes, and never starts audio. IR Studio parses the argument before constructing its main window, reads the file within a 16 MiB bound, and displays the SHA-256 content identity. The context is identification-only: the IR Studio launch path does not claim the preset binary has passed the editor's structural/provenance validation.
+
+The handoff is intentionally one-way and snapshot-based. Subsequent file changes are not synchronized into an already-open IR Studio window; relaunch from the editor to recompute identity. A live IPC protocol is deferred until a real need for bidirectional state updates exists.

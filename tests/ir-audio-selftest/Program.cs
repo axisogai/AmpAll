@@ -44,6 +44,60 @@ Run("ring buffer preserves frame order across wraparound and batch overflow", ()
     AssertEqual(0, ring.AvailableFrames);
 });
 
+Run("ring buffer preserves ordered frames under concurrent producer and consumer", () =>
+{
+    const int totalFrames = 65_536;
+    const int batchFrames = 32;
+    var ring = new StereoFloatFrameRingBuffer(64);
+    var producer = Task.Run(() =>
+    {
+        var batch = new float[batchFrames * 2];
+        for (var first = 0; first < totalFrames; first += batchFrames)
+        {
+            var frames = Math.Min(batchFrames, totalFrames - first);
+            for (var i = 0; i < frames; i++)
+            {
+                var sequence = first + i + 1;
+                batch[i * 2] = sequence;
+                batch[i * 2 + 1] = -sequence;
+            }
+
+            var written = 0;
+            while (written < frames)
+            {
+                var accepted = ring.Write(batch.AsSpan(written * 2, (frames - written) * 2));
+                written += accepted;
+                if (accepted == 0)
+                    Thread.SpinWait(64);
+            }
+        }
+    });
+
+    var consumer = Task.Run(() =>
+    {
+        var batch = new float[batchFrames * 2];
+        for (var first = 0; first < totalFrames; first += batchFrames)
+        {
+            var frames = Math.Min(batchFrames, totalFrames - first);
+            while (ring.AvailableFrames < frames)
+                Thread.SpinWait(64);
+
+            AssertEqual(frames, ring.Read(batch.AsSpan(0, frames * 2)));
+            for (var i = 0; i < frames; i++)
+            {
+                var expected = first + i + 1;
+                AssertEqual((float)expected, batch[i * 2]);
+                AssertEqual(-(float)expected, batch[i * 2 + 1]);
+            }
+        }
+    });
+
+    Task.WaitAll(producer, consumer);
+    AssertEqual(0, ring.AvailableFrames);
+    AssertEqual(0L, ring.DroppedFrames);
+    AssertEqual(0L, ring.UnderrunFrames);
+});
+
 Run("ring buffer reset clears samples and counters", () =>
 {
     var ring = new StereoFloatFrameRingBuffer(2);

@@ -76,6 +76,16 @@ public sealed class WasapiAudioHost : IAsyncDisposable
     public int DspLatencySamples => _processor.LatencySamples;
     public bool IsIrTransitioning => _processor.IsTransitioning;
     public double DspLatencyMilliseconds => DspLatencySamples * 1000.0 / _sampleRate;
+    /// <summary>Current WASAPI capture queue estimate from endpoint padding; excludes hidden driver and ADC latency.</summary>
+    public double CaptureEndpointQueueLatencyMilliseconds => _recorder?.CurrentLatency.TotalMilliseconds ?? 0.0;
+    /// <summary>Current WASAPI render queue estimate from endpoint padding; excludes hidden driver and DAC latency.</summary>
+    public double RenderEndpointQueueLatencyMilliseconds => _player?.CurrentLatency.TotalMilliseconds ?? 0.0;
+    /// <summary>Current application ring-buffer occupancy expressed as time at the configured sample rate.</summary>
+    public double RingBufferQueueLatencyMilliseconds => _ringBuffer.AvailableFrames * 1000.0 / _sampleRate;
+    /// <summary>Estimated software-path queue plus DSP latency; not end-to-end acoustic or hardware latency.</summary>
+    public double EstimatedSoftwarePathLatencyMilliseconds =>
+        CaptureEndpointQueueLatencyMilliseconds + RingBufferQueueLatencyMilliseconds +
+        DspLatencyMilliseconds + RenderEndpointQueueLatencyMilliseconds;
     /// <summary>Capture frames rejected because the input ring buffer was full; this is not a device xrun counter.</summary>
     public long DroppedCaptureFrames => _ringBuffer.DroppedFrames;
 

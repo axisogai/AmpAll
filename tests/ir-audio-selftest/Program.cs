@@ -62,14 +62,13 @@ Run("ring buffer preserves ordered frames under concurrent producer and consumer
                 batch[i * 2 + 1] = -sequence;
             }
 
-            var written = 0;
-            while (written < frames)
-            {
-                var accepted = ring.Write(batch.AsSpan(written * 2, (frames - written) * 2));
-                written += accepted;
-                if (accepted == 0)
-                    Thread.SpinWait(64);
-            }
+            // Wait until the entire batch fits. Write intentionally counts any
+            // rejected newest frames as dropped, so retrying a partial write would
+            // count frames that the stress harness later submits again.
+            while (ring.CapacityFrames - ring.AvailableFrames < frames)
+                Thread.SpinWait(64);
+
+            AssertEqual(frames, ring.Write(batch.AsSpan(0, frames * 2)));
         }
     });
 

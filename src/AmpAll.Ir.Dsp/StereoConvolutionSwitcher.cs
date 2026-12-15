@@ -78,10 +78,15 @@ public sealed class StereoConvolutionSwitcher
 
             if (!_isTransitioning)
             {
-                var request = Interlocked.Exchange(ref _pendingRequest, null);
-                if (request is not null && !ReferenceEquals(request.Processor, _active))
+                // Avoid an interlocked exchange on every audio frame when no IR swap is pending.
+                // If a producer replaces the request between the read and CAS, leave the newer
+                // request queued for the next frame rather than consuming or duplicating it.
+                var pending = Volatile.Read(ref _pendingRequest);
+                if (pending is not null &&
+                    ReferenceEquals(Interlocked.CompareExchange(ref _pendingRequest, null, pending), pending) &&
+                    !ReferenceEquals(pending.Processor, _active))
                 {
-                    _transitionTarget = request.Processor;
+                    _transitionTarget = pending.Processor;
                     _transitionPosition = 0;
                     _transitionWarmupRemaining = _transitionTarget is null ? 0 : _dryDelayFrames;
                     _isTransitioning = true;

@@ -27,6 +27,25 @@ public static class AudioEndpointCatalog
     public static IReadOnlyList<AudioEndpointDescriptor> EnumerateRenderDevices() =>
         Enumerate(DataFlow.Render, AudioEndpointDirection.Render);
 
+    /// <summary>
+    /// Checks whether a previously selected endpoint is still present and active.
+    /// Returns false when Windows no longer exposes the endpoint; does not open an audio stream.
+    /// </summary>
+    public static bool IsEndpointActive(string endpointId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(endpointId);
+        try
+        {
+            using var enumerator = new MMDeviceEnumerator();
+            using var device = enumerator.GetDevice(endpointId);
+            return device.State == DeviceState.Active;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     private static IReadOnlyList<AudioEndpointDescriptor> Enumerate(
         DataFlow dataFlow,
         AudioEndpointDirection direction)

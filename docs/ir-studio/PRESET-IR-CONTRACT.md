@@ -24,6 +24,14 @@ An association stores identifiers, not filesystem paths:
 
 The IR library index remains the sole authority for resolving an IR file path. The existing library validation must still verify path containment, reparse-point restrictions, file hash and WAV metadata before an IR is made available. A matching ID alone is never sufficient to load a file.
 
+## Local preset identity algorithm
+
+The Windows integration uses a content-addressed identity generated from the exact bytes of a local preset file: `sha256-` followed by the lowercase hexadecimal SHA-256 digest. The implementation is `LocalPresetIdentity.FromBytes` in the DSP library. It rejects an empty byte sequence and does not read files, inspect preset slots, or communicate with hardware.
+
+Consequences are intentional: byte-identical copies have the same identity regardless of filename or folder; changing any byte (including a rename encoded in the preset binary) creates a different identity. Therefore an edited preset is a new content identity and does not silently inherit the previous preset's IR association. If a later product requirement needs identity to survive edits, AmpAll must add an explicit app-managed preset ID stored in a separate local manifest; it must not infer identity from a filename or hardware slot.
+
+This content hash identifies the complete file, not a semantic preset model. It is suitable for exact-file association and change detection; it does not prove that a file is structurally valid. The existing preset parser/provenance checks remain responsible for deciding whether a file can be edited. The identity is local metadata only.
+
 ## Fail-closed behavior
 
 At runtime, an association must remain inactive and the audio path must stay in bypass if any of these conditions occur:

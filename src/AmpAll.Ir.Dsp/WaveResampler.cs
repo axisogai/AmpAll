@@ -8,7 +8,7 @@ public static class WaveResampler
 {
     public const int DefaultRadius = 24;
     public const int MaximumRadius = 64;
-    public const int MaximumOutputFrames = 30_000_000;
+    public const int MaximumOutputFrames = PartitionedFftConvolver.MaximumImpulseTaps;
 
     public static WaveAudioData Resample(WaveAudioData source, int targetSampleRate, int radius = DefaultRadius)
     {

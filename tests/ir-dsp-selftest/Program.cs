@@ -34,6 +34,7 @@ Run("IR Studio launch arguments accept local preset paths and reject ambiguity",
     AssertEqual(Path.GetFullPath(Path.Combine("presets", "lead.bin")), combined.PresetFilePath);
 
     AssertThrows<ArgumentException>(() => IrStudioLaunchOptions.Parse(["--preset-file"]));
+    AssertThrows<ArgumentException>(() => IrStudioLaunchOptions.Parse(["--preset-file", "--unknown"]));
     AssertThrows<ArgumentException>(() => IrStudioLaunchOptions.Parse(["--preset-file", ""]));
     AssertThrows<ArgumentException>(() => IrStudioLaunchOptions.Parse(["--preset-file", "one.bin", "--preset-file", "two.bin"]));
     AssertThrows<ArgumentException>(() => IrStudioLaunchOptions.Parse(["--unknown"]));

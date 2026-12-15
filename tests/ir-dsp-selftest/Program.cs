@@ -251,9 +251,16 @@ Run("preset-to-IR association rejects unsupported versions and unknown propertie
     });
     AssertThrows<InvalidDataException>(() => PresetIrAssociationReader.Read(unknown));
 
-    var duplicateProperty = Encoding.UTF8.GetBytes(
-        "{\\"schemaVersion\\":1,\\"associationId\\":\\"assoc-1\\",\\"presetId\\":\\"preset-1\\",\\"irLibraryId\\":\\"local-library\\",\\"irId\\":\\"cab-1\\",\\"irSha256\\":\\"" +
-        new string('A', 64) + "\\",\\"enabled\\":true,\\"enabled\\":false}");
+    var duplicateProperty = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new
+    {
+        schemaVersion = 1,
+        associationId = "assoc-1",
+        presetId = "preset-1",
+        irLibraryId = "local-library",
+        irId = "cab-1",
+        irSha256 = new string('A', 64),
+        enabled = true
+    }).Replace("\\"enabled\\":true", "\\"enabled\\":true,\\"enabled\\":false", StringComparison.Ordinal));
     AssertThrows<InvalidDataException>(() => PresetIrAssociationReader.Read(duplicateProperty));
 });
 

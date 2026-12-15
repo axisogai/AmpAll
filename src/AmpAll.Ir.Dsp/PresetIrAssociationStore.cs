@@ -35,7 +35,7 @@ public static class PresetIrAssociationStore
 
             var association = PresetIrAssociationReader.Read(File.ReadAllBytes(path));
             var expectedName = association.AssociationId + ".json";
-            if (!info.Name.Equals(expectedName, StringComparison.OrdinalIgnoreCase))
+            if (!info.Name.Equals(expectedName, StringComparison.Ordinal))
                 throw new InvalidDataException($"Association file '{info.Name}' does not match its association ID.");
             if (!ids.Add(association.AssociationId))
                 throw new InvalidDataException($"Duplicate association ID '{association.AssociationId}'.");
@@ -63,13 +63,7 @@ public static class PresetIrAssociationStore
 
         // Read the existing catalog first so malformed files and duplicate IDs cannot be
         // silently hidden by writing a new association.
-        var existing = ReadDirectory(root);
-        if (existing.Any(item =>
-                item.AssociationId.Equals(validated.AssociationId, StringComparison.OrdinalIgnoreCase)))
-        {
-            // Updating the file with the same ID is allowed; ReadDirectory already guarantees
-            // that its filename is the canonical <associationId>.json name.
-        }
+        _ = ReadDirectory(root);
 
         var destination = Path.Combine(root, validated.AssociationId + ".json");
         var temporary = Path.Combine(root, "." + validated.AssociationId + "." + Guid.NewGuid().ToString("N") + ".tmp");

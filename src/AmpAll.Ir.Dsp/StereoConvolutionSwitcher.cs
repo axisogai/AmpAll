@@ -21,7 +21,7 @@ public sealed class StereoConvolutionSwitcher
     private int _dryDelayPosition;
     private int _transitionPosition;
     private int _transitionWarmupRemaining;
-    private bool _isTransitioning;
+    private volatile bool _isTransitioning;
 
     public StereoConvolutionSwitcher(
         StereoPartitionedFftConvolver? initialProcessor = null,

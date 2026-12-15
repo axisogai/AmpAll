@@ -7,6 +7,21 @@ using AmpAll.Ir.Dsp;
 
 var passed = 0;
 
+Run("local preset identity is deterministic, content-addressed and rejects empty files", () =>
+{
+    byte[] original = [0x41, 0x6d, 0x70, 0x41, 0x6c, 0x6c];
+    var first = LocalPresetIdentity.FromBytes(original);
+    var identicalCopy = LocalPresetIdentity.FromBytes(original.ToArray());
+    var changed = LocalPresetIdentity.FromBytes([0x41, 0x6d, 0x70, 0x41, 0x6c, 0x4c]);
+    AssertEqual(first, identicalCopy);
+    AssertEqual(true, first.StartsWith("sha256-", StringComparison.Ordinal));
+    AssertEqual(71, first.Length);
+    AssertEqual(true, first.All(character => char.IsAsciiHexDigit(character) || character == '-'));
+    AssertEqual(false, String.Equals(first, changed, StringComparison.Ordinal));
+    AssertThrows<ArgumentException>(() => LocalPresetIdentity.FromBytes(ReadOnlySpan<byte>.Empty));
+});
+
+
 Run("delta IR reproduces input", () =>
 {
     var convolver = new FirConvolver([1f]);

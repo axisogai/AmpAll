@@ -324,7 +324,7 @@ Run("stereo partitioned FFT matches direct stereo FIR with dual-mono and stereo 
 
 Run("live convolution swap crossfades from dry to a prepared IR", () =>
 {
-    var switcher = new StereoConvolutionSwitcher(transitionFrames: 4);
+    var switcher = new StereoConvolutionSwitcher(transitionFrames: 4, dryDelayFrames: 32);
     switcher.RequestSwap(new StereoPartitionedFftConvolver(
         new WaveAudioData(48_000, 1, [1f]), blockSize: 32));
 
@@ -333,9 +333,8 @@ Run("live convolution swap crossfades from dry to a prepared IR", () =>
     var output = new float[input.Length];
     switcher.Process(input, output);
 
-    AssertSequence([0.75f, 0.75f, 0.5f, 0.5f, 0.25f, 0.25f, 0f, 0f], output.AsSpan(0, 8));
-    AssertNear(1f, output[64]);
-    AssertNear(1f, output[65]);
+    AssertSequence(new float[8], output.AsSpan(0, 8));
+    AssertSequence([0.75f, 0.75f, 0.5f, 0.5f, 0.25f, 0.25f, 0f, 0f], output.AsSpan(64, 8));
     AssertEqual(false, switcher.IsTransitioning);
 });
 
@@ -343,7 +342,7 @@ Run("live convolution swap crossfades from IR to dry bypass", () =>
 {
     var switcher = new StereoConvolutionSwitcher(
         new StereoPartitionedFftConvolver(new WaveAudioData(48_000, 1, [1f]), blockSize: 32),
-        transitionFrames: 4);
+        transitionFrames: 4, dryDelayFrames: 32);
     var warmup = new float[64 * 2];
     Array.Fill(warmup, 1f);
     var warmupOutput = new float[warmup.Length];
@@ -362,7 +361,8 @@ Run("live convolution swap crossfades from IR to dry bypass", () =>
 Run("live convolution processing performs no managed allocations", () =>
 {
     var switcher = new StereoConvolutionSwitcher(
-        new StereoPartitionedFftConvolver(new WaveAudioData(48_000, 1, [1f, 0.25f]), blockSize: 32));
+        new StereoPartitionedFftConvolver(new WaveAudioData(48_000, 1, [1f, 0.25f]), blockSize: 32),
+        dryDelayFrames: 32);
     var input = new float[256];
     var output = new float[256];
     switcher.Process(input, output);

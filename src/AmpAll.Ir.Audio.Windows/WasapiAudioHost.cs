@@ -18,8 +18,9 @@ public sealed class WasapiAudioHost : IAsyncDisposable
     private readonly string _renderDeviceId;
     private readonly int _sampleRate;
     private readonly int _bufferMilliseconds;
+    private readonly int _processorBlockSize;
     private readonly StereoFloatFrameRingBuffer _ringBuffer;
-    private readonly StereoPartitionedFftConvolver? _processor;
+    private readonly StereoConvolutionSwitcher _processor;
     private MMDeviceEnumerator? _enumerator;
     private MMDevice? _captureDevice;
     private MMDevice? _renderDevice;
@@ -53,20 +54,24 @@ public sealed class WasapiAudioHost : IAsyncDisposable
         _renderDeviceId = renderDeviceId;
         _sampleRate = sampleRate;
         _bufferMilliseconds = bufferMilliseconds;
+        _processorBlockSize = fftBlockSize;
         _ringBuffer = new StereoFloatFrameRingBuffer(ringBufferFrames);
 
+        StereoPartitionedFftConvolver? preparedProcessor = null;
         if (impulseResponse is not null)
         {
             var preparedIr = impulseResponse.SampleRate == sampleRate
                 ? impulseResponse
                 : WaveResampler.Resample(impulseResponse, sampleRate);
-            _processor = new StereoPartitionedFftConvolver(preparedIr, fftBlockSize);
+            preparedProcessor = new StereoPartitionedFftConvolver(preparedIr, fftBlockSize);
         }
+
+        _processor = new StereoConvolutionSwitcher(preparedProcessor, checked(fftBlockSize * 4));
     }
 
     public bool IsStarted => Volatile.Read(ref _started) != 0;
     public bool IsMuted => Volatile.Read(ref _muted) != 0;
-    public int DspLatencySamples => _processor?.LatencySamples ?? 0;
+    public int DspLatencySamples => _processor.LatencySamples;
     public double DspLatencyMilliseconds => DspLatencySamples * 1000.0 / _sampleRate;
     public long DroppedCaptureFrames => _ringBuffer.DroppedFrames;
     public long RenderUnderrunFrames => _ringBuffer.UnderrunFrames;
@@ -80,6 +85,26 @@ public sealed class WasapiAudioHost : IAsyncDisposable
     {
         Volatile.Write(ref _muted, muted ? 1 : 0);
         _provider?.SetMuted(muted);
+    }
+
+    /// <summary>
+    /// Prepares an IR outside the audio callback and queues a gradual transition.
+    /// Passing null transitions to dry bypass without stopping the audio stream.
+    /// </summary>
+    public void SetImpulseResponse(WaveAudioData? impulseResponse)
+    {
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+
+        StereoPartitionedFftConvolver? preparedProcessor = null;
+        if (impulseResponse is not null)
+        {
+            var preparedIr = impulseResponse.SampleRate == _sampleRate
+                ? impulseResponse
+                : WaveResampler.Resample(impulseResponse, _sampleRate);
+            preparedProcessor = new StereoPartitionedFftConvolver(preparedIr, _processorBlockSize);
+        }
+
+        _processor.RequestSwap(preparedProcessor);
     }
 
     /// <summary>Sets a linear output gain from 0 to 1; a -6 dB default and a -0.18 dB ceiling protect output headroom.</summary>

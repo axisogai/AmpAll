@@ -224,6 +224,94 @@ Run("IR library rejects too many entries before validating their contents", () =
 });
 
 
+Run("preset-to-IR association reader accepts a valid v1 document", () =>
+{
+    var association = ReadAssociation();
+    AssertEqual(1, association.SchemaVersion);
+    AssertEqual("preset-1", association.PresetId);
+    AssertEqual(true, association.Enabled);
+});
+
+Run("preset-to-IR association rejects unsupported versions and unknown properties", () =>
+{
+    var unsupported = JsonSerializer.SerializeToUtf8Bytes(new
+    {
+        schemaVersion = 2, associationId = "assoc-1", presetId = "preset-1",
+        irLibraryId = "local-library", irId = "cab-1", irSha256 = new string('A', 64), enabled = true
+    });
+    AssertThrows<InvalidDataException>(() => PresetIrAssociationReader.Read(unsupported));
+
+    var unknown = JsonSerializer.SerializeToUtf8Bytes(new
+    {
+        schemaVersion = 1, associationId = "assoc-1", presetId = "preset-1",
+        irLibraryId = "local-library", irId = "cab-1", irSha256 = new string('A', 64),
+        enabled = true, filePath = "C:/outside.wav"
+    });
+    AssertThrows<InvalidDataException>(() => PresetIrAssociationReader.Read(unknown));
+});
+
+Run("preset-to-IR association rejects an oversized document", () =>
+{
+    var oversized = new byte[PresetIrAssociationReader.MaximumAssociationBytes + 1];
+    AssertThrows<InvalidDataException>(() => PresetIrAssociationReader.Read(oversized));
+});
+
+Run("preset-to-IR association resolves only a validated matching IR", () =>
+{
+    WithTempDirectory(root =>
+    {
+        var wav = BuildWave(1, 16, 44_100, [0, 0]);
+        File.WriteAllBytes(Path.Combine(root, "cab.wav"), wav);
+        var index = ReadSingleEntryIndex("cab.wav", Convert.ToHexString(SHA256.HashData(wav)), frames: 1);
+        var validation = IrLibraryIndexReader.ValidateFiles(index, root);
+        var association = ReadAssociation(hash: index.Entries.Single().Sha256);
+        var result = PresetIrAssociationReader.Resolve(association, "preset-1", index, validation);
+        AssertEqual(PresetIrAssociationStatus.Ready, result.Status);
+        AssertEqual(true, result.CanActivate);
+        AssertEqual("cab-1", result.Entry?.Id);
+    });
+});
+
+Run("preset-to-IR association remains inactive when disabled or preset mismatches", () =>
+{
+    var index = new IrLibraryIndex(1, "local-library",
+        [new IrLibraryEntry("cab-1", "Cab", "cab.wav", new string('A', 64), 44_100, 1, 1)]);
+    var valid = new[] { new IrLibraryValidationResult(index.Entries[0], IrLibraryEntryStatus.Valid, "cab.wav", null) };
+
+    var disabled = PresetIrAssociationReader.Resolve(ReadAssociation(enabled: false), "preset-1", index, valid);
+    AssertEqual(PresetIrAssociationStatus.Disabled, disabled.Status);
+    AssertEqual(false, disabled.CanActivate);
+
+    var wrongPreset = PresetIrAssociationReader.Resolve(ReadAssociation(), "another-preset", index, valid);
+    AssertEqual(PresetIrAssociationStatus.PresetMismatch, wrongPreset.Status);
+});
+
+Run("preset-to-IR association rejects a different library, missing entry and hash mismatch", () =>
+{
+    var entry = new IrLibraryEntry("cab-1", "Cab", "cab.wav", new string('A', 64), 44_100, 1, 1);
+    var index = new IrLibraryIndex(1, "local-library", [entry]);
+    var valid = new[] { new IrLibraryValidationResult(entry, IrLibraryEntryStatus.Valid, "cab.wav", null) };
+
+    var wrongLibrary = PresetIrAssociationReader.Resolve(ReadAssociation(libraryId: "other-library"), "preset-1", index, valid);
+    AssertEqual(PresetIrAssociationStatus.LibraryMismatch, wrongLibrary.Status);
+
+    var missing = PresetIrAssociationReader.Resolve(ReadAssociation(irId: "missing"), "preset-1", index, valid);
+    AssertEqual(PresetIrAssociationStatus.MissingEntry, missing.Status);
+
+    var wrongHash = PresetIrAssociationReader.Resolve(ReadAssociation(hash: new string('B', 64)), "preset-1", index, valid);
+    AssertEqual(PresetIrAssociationStatus.HashMismatch, wrongHash.Status);
+});
+
+Run("preset-to-IR association rejects an IR that has not passed library validation", () =>
+{
+    var entry = new IrLibraryEntry("cab-1", "Cab", "cab.wav", new string('A', 64), 44_100, 1, 1);
+    var index = new IrLibraryIndex(1, "local-library", [entry]);
+    var invalid = new[] { new IrLibraryValidationResult(entry, IrLibraryEntryStatus.HashMismatch, "cab.wav", "hash mismatch") };
+    var result = PresetIrAssociationReader.Resolve(ReadAssociation(), "preset-1", index, invalid);
+    AssertEqual(PresetIrAssociationStatus.IrNotValidated, result.Status);
+    AssertEqual(false, result.CanActivate);
+});
+
 Run("partitioned FFT matches direct FIR across partitions and irregular chunks", () =>
 {
     const int blockSize = 64;

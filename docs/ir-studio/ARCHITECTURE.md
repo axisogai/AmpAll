@@ -1,6 +1,6 @@
 # AmpAll IR Studio — arquitetura e plano de implementação
 
-Status: DSP offline com FIR de referência, FFT particionada mono/estéreo e resampling windowed-sinc implementados; validação de biblioteca e equivalência DSP cobertas por CI; host WASAPI Windows inicial implementado em modo compartilhado, mas ainda sem validação física de dispositivos/rota.
+Status: DSP offline com FIR de referência, FFT particionada mono/estéreo e resampling windowed-sinc implementados; host WASAPI compartilhado e troca de IR ao vivo com aquecimento e crossfade de latência alinhada implementados; validações offline cobertas por CI. Dispositivos, reconexão e rota física ainda não foram validados.
 Escopo: Windows, processamento local em tempo real, sem depender de nuvem.
 
 ## 1. Objetivo
@@ -49,6 +49,10 @@ Alternativa caso o USB da AMPLIFi não forneça o ponto de sinal necessário: in
 
 - Implementado: `FirConvolver` como referência FIR direta e `PartitionedFftConvolver` mono com FFT particionada uniforme e overlap-save.
 - O convolver FFT aceita blocos de 32 a 2.048 amostras (potências de dois), IRs até 1.048.576 taps e declara latência fixa igual ao tamanho do bloco. O padrão inicial é 256 amostras (aprox. 5,8 ms a 44,1 kHz), sem incluir buffers do driver/dispositivo.
+- Implementado: `StereoConvolutionSwitcher` prepara a nova convolução fora do callback, aquece o novo motor por um bloco de entrada, mantém latência fixa também no caminho dry e faz crossfade linear de quatro blocos por padrão. Isso alinha temporalmente os caminhos antigo/novo e evita trocar estados ou liberar buffers durante o callback.
+- O bypass também passa pelo atraso fixo do bloco para manter a mesma latência da convolução; com bloco de 256 amostras, o custo DSP é aproximadamente 5,8 ms a 44,1 kHz ou 5,3 ms a 48 kHz. A latência total ainda inclui buffers WASAPI e do driver.
+- Carregar/remover uma IR durante a execução solicita a transição sem parar o host. A interface preserva a IR anterior se a seleção de um novo WAV falhar. A confirmação auditiva de ausência de clique ainda depende de teste físico autorizado.
+
 - `Process` usa buffers pré-alocados e não cria objetos/arrays por chamada; parsing WAV, validação SHA-256 e preparação das partições FFT ocorrem fora do processamento de áudio.
 - `StereoPartitionedFftConvolver` mantém dois motores independentes, duplica IR mono para L/R ou separa canais de IR estéreo. Continua sendo dual-mono, não uma matriz 2x2 de crossfeed.
 - `WaveResampler` converte IRs mono/estéreo entre 8 e 384 kHz por sinc com janela Hann (raio padrão de 24 amostras), somente no carregamento offline; limita a saída a 30 milhões de frames e valida amostras finitas.

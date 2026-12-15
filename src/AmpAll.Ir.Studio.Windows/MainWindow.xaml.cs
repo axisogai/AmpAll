@@ -76,9 +76,9 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            _loadedIr = null;
-            _loadedIrPath = null;
-            IrInfoText.Text = "Nenhuma IR selecionada.";
+            IrInfoText.Text = _loadedIrPath is null
+                ? "Nenhuma IR selecionada."
+                : $"IR anterior mantida: {Path.GetFileName(_loadedIrPath)}";
             MessageBox.Show(this, ex.Message, "IR inválida", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }

@@ -38,60 +38,76 @@ public sealed class StereoFloatFrameRingBuffer
         }
     }
 
-    /// <summary>Writes complete L/R frames and returns the number accepted.</summary>
+    /// <summary>
+    /// Writes complete L/R frames and returns the number accepted. The producer publishes
+    /// the new write index once per batch, after every accepted sample has been copied.
+    /// </summary>
     public int Write(ReadOnlySpan<float> interleaved)
     {
         if ((interleaved.Length & 1) != 0)
             throw new ArgumentException("Stereo data must contain complete interleaved frames.", nameof(interleaved));
 
-        var accepted = 0;
-        var write = Volatile.Read(ref _writeFrame);
-        for (var i = 0; i < interleaved.Length; i += 2)
-        {
-            var read = Volatile.Read(ref _readFrame);
-            if (write - read >= _capacityFrames)
-            {
-                Interlocked.Increment(ref _droppedFrames);
-                continue;
-            }
+        var requestedFrames = interleaved.Length / 2;
+        if (requestedFrames == 0)
+            return 0;
 
-            var slot = (int)(write & _mask) * 2;
-            _samples[slot] = interleaved[i];
-            _samples[slot + 1] = interleaved[i + 1];
-            write++;
-            Volatile.Write(ref _writeFrame, write);
-            accepted++;
+        var write = Volatile.Read(ref _writeFrame);
+        var read = Volatile.Read(ref _readFrame);
+        var buffered = Math.Clamp(write - read, 0, _capacityFrames);
+        var freeFrames = _capacityFrames - (int)buffered;
+        var accepted = Math.Min(requestedFrames, freeFrames);
+
+        for (var frame = 0; frame < accepted; frame++)
+        {
+            var slot = (int)((write + frame) & _mask) * 2;
+            var source = frame * 2;
+            _samples[slot] = interleaved[source];
+            _samples[slot + 1] = interleaved[source + 1];
         }
+
+        if (accepted > 0)
+            Volatile.Write(ref _writeFrame, write + accepted);
+
+        var dropped = requestedFrames - accepted;
+        if (dropped > 0)
+            Interlocked.Add(ref _droppedFrames, dropped);
 
         return accepted;
     }
 
-    /// <summary>Reads complete L/R frames; missing frames are filled with silence.</summary>
+    /// <summary>
+    /// Reads complete L/R frames; missing frames are filled with silence. The consumer
+    /// publishes the new read index once per batch, after copying the available samples.
+    /// </summary>
     public int Read(Span<float> interleaved)
     {
         if ((interleaved.Length & 1) != 0)
             throw new ArgumentException("Stereo destination must contain complete interleaved frames.", nameof(interleaved));
 
-        var read = Volatile.Read(ref _readFrame);
-        var copied = 0;
-        for (var i = 0; i < interleaved.Length; i += 2)
-        {
-            var write = Volatile.Read(ref _writeFrame);
-            if (read >= write)
-            {
-                interleaved[i] = 0f;
-                interleaved[i + 1] = 0f;
-                Interlocked.Increment(ref _underrunFrames);
-                continue;
-            }
+        var requestedFrames = interleaved.Length / 2;
+        if (requestedFrames == 0)
+            return 0;
 
-            var slot = (int)(read & _mask) * 2;
-            interleaved[i] = _samples[slot];
-            interleaved[i + 1] = _samples[slot + 1];
-            read++;
-            Volatile.Write(ref _readFrame, read);
-            copied++;
+        var read = Volatile.Read(ref _readFrame);
+        var write = Volatile.Read(ref _writeFrame);
+        var available = (int)Math.Clamp(write - read, 0, _capacityFrames);
+        var copied = Math.Min(requestedFrames, available);
+
+        for (var frame = 0; frame < copied; frame++)
+        {
+            var slot = (int)((read + frame) & _mask) * 2;
+            var destination = frame * 2;
+            interleaved[destination] = _samples[slot];
+            interleaved[destination + 1] = _samples[slot + 1];
         }
+
+        interleaved[(copied * 2)..].Clear();
+        if (copied > 0)
+            Volatile.Write(ref _readFrame, read + copied);
+
+        var underrun = requestedFrames - copied;
+        if (underrun > 0)
+            Interlocked.Add(ref _underrunFrames, underrun);
 
         return copied;
     }

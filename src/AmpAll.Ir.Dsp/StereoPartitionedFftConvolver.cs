@@ -51,10 +51,15 @@ public sealed class StereoPartitionedFftConvolver
             throw new ArgumentException("Input and output spans must have the same length.", nameof(interleavedOutput));
 
         for (var i = 0; i < interleavedInput.Length; i += 2)
-        {
-            interleavedOutput[i] = _left.ProcessSample(interleavedInput[i]);
-            interleavedOutput[i + 1] = _right.ProcessSample(interleavedInput[i + 1]);
-        }
+            interleavedOutput[i] = ProcessSample(interleavedInput[i], interleavedInput[i + 1], out interleavedOutput[i + 1]);
+    }
+
+    /// <summary>Processes one interleaved stereo frame without allocating.</summary>
+    public float ProcessSample(float left, float right, out float processedRight)
+    {
+        var processedLeft = _left.ProcessSample(left);
+        processedRight = _right.ProcessSample(right);
+        return processedLeft;
     }
 
     public void Reset()

@@ -12,12 +12,12 @@ namespace AmpAll.Ir.Audio.Windows;
 public sealed class StereoFloatWaveProvider : IWaveProvider
 {
     private readonly StereoFloatFrameRingBuffer _ringBuffer;
-    private readonly StereoPartitionedFftConvolver? _processor;
+    private readonly StereoConvolutionSwitcher? _processor;
     private int _muted = 1;
     private int _outputGainBits = BitConverter.SingleToInt32Bits(0.5f);
     private int _outputPeakBits;
 
-    public StereoFloatWaveProvider(StereoFloatFrameRingBuffer ringBuffer, int sampleRate, StereoPartitionedFftConvolver? processor = null)
+    public StereoFloatWaveProvider(StereoFloatFrameRingBuffer ringBuffer, int sampleRate, StereoConvolutionSwitcher? processor = null)
     {
         ArgumentNullException.ThrowIfNull(ringBuffer);
         if (sampleRate is < 8_000 or > 384_000)

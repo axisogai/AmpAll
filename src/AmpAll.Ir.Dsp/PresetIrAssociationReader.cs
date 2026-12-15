@@ -129,9 +129,14 @@ public static class PresetIrAssociationReader
     private static void EnsureOnlyProperties(JsonElement element, params string[] allowed)
     {
         var set = new HashSet<string>(allowed, StringComparer.Ordinal);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var property in element.EnumerateObject())
+        {
             if (!set.Contains(property.Name))
                 throw new InvalidDataException($"Unknown preset-to-IR association property: {property.Name}.");
+            if (!seen.Add(property.Name))
+                throw new InvalidDataException($"Duplicate preset-to-IR association property: {property.Name}.");
+        }
     }
 
     private static string RequiredString(JsonElement element, string name, int maximumLength)

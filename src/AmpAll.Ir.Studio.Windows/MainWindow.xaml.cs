@@ -15,6 +15,10 @@ public partial class MainWindow : Window
     private WaveAudioData? _loadedIr;
     private string? _loadedIrPath;
     private readonly DispatcherTimer _metricsTimer;
+    private readonly DispatcherTimer _endpointMonitor;
+    private string? _activeCaptureDeviceId;
+    private string? _activeRenderDeviceId;
+    private bool _handlingEndpointLoss;
     private bool _closingAfterStop;
 
     public MainWindow()
@@ -23,6 +27,9 @@ public partial class MainWindow : Window
         _metricsTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
         _metricsTimer.Tick += (_, _) => UpdateMetrics();
         _metricsTimer.Start();
+        _endpointMonitor = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        _endpointMonitor.Tick += EndpointMonitor_Tick;
+        _endpointMonitor.Start();
         Loaded += (_, _) => RefreshDevices();
         Closing += OnWindowClosing;
     }
@@ -116,6 +123,8 @@ public partial class MainWindow : Window
             candidate.SetOutputGain((float)OutputGainSlider.Value);
             candidate.Start();
             _host = candidate;
+            _activeCaptureDeviceId = capture.Id;
+            _activeRenderDeviceId = render.Id;
             candidate = null;
 
             CaptureDeviceCombo.IsEnabled = false;
@@ -146,6 +155,8 @@ public partial class MainWindow : Window
             await host.DisposeAsync();
         }
 
+        _activeCaptureDeviceId = null;
+        _activeRenderDeviceId = null;
         CaptureDeviceCombo.IsEnabled = true;
         RenderDeviceCombo.IsEnabled = true;
         StartButton.IsEnabled = true;
@@ -154,6 +165,31 @@ public partial class MainWindow : Window
         MuteCheckBox.IsChecked = true;
         StatusText.Text = "Parado. Dispositivos liberados.";
         MetricsText.Text = "Nenhuma captura ou reprodução em andamento.";
+    }
+
+    private async void EndpointMonitor_Tick(object? sender, EventArgs e)
+    {
+        if (_host is null || _handlingEndpointLoss ||
+            _activeCaptureDeviceId is null || _activeRenderDeviceId is null)
+            return;
+
+        var captureActive = AudioEndpointCatalog.IsEndpointActive(_activeCaptureDeviceId);
+        var renderActive = AudioEndpointCatalog.IsEndpointActive(_activeRenderDeviceId);
+        if (captureActive && renderActive)
+            return;
+
+        _handlingEndpointLoss = true;
+        try
+        {
+            _host.SetMuted(true);
+            await StopAudioAsync();
+            RefreshDevices();
+            StatusText.Text = "Dispositivo de áudio desconectado ou desativado. A rota foi parada e silenciada; reconecte, atualize a lista e selecione novamente os dispositivos.";
+        }
+        finally
+        {
+            _handlingEndpointLoss = false;
+        }
     }
 
     private void MuteCheckBox_Changed(object sender, RoutedEventArgs e)
@@ -183,6 +219,7 @@ public partial class MainWindow : Window
     private async void OnWindowClosing(object? sender, CancelEventArgs e)
     {
         _metricsTimer.Stop();
+        _endpointMonitor.Stop();
         if (_host is null || _closingAfterStop)
             return;
         e.Cancel = true;

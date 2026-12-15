@@ -1,12 +1,14 @@
 # Local preset-to-IR association contract
 
-Status: schema v1 defined; runtime loading, UI editing and preset-file integration are not implemented yet.
+Status: schema v1, strict JSON reader and fail-closed in-memory resolver are implemented and covered by offline tests. Atomic persistence, UI editing and preset-file integration are not implemented yet.
 
 ## Purpose
 
 This contract links a **local AmpAll preset identity** to one entry in a validated local IR library. It is metadata for the Windows IR Studio workflow. It does not embed audio, rewrite a preset binary, communicate with an amplifier, or change any preset stored on hardware.
 
 Schema: `schemas/preset-ir-association-v1.schema.json`.
+
+Runtime implementation: `PresetIrAssociationReader` parses the document and resolves it against the selected preset, an `IrLibraryIndex`, and the exact validation results returned by `IrLibraryIndexReader.ValidateFiles`. It returns `Ready` only when all identities and hashes match and the exact library entry has a single `Valid` result. The resolver does not open files itself or communicate with hardware.
 
 ## Reference model
 

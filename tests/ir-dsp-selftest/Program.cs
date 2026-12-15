@@ -196,6 +196,19 @@ Run("IR library reports WAV metadata mismatch", () =>
 Run("IR library rejects malformed JSON", () =>
     AssertThrows<JsonException>(() => IrLibraryIndexReader.Read("{not-json"u8)));
 
+Run("IR library rejects an index above the byte limit", () =>
+{
+    var oversized = new byte[IrLibraryIndexReader.MaximumIndexBytes + 1];
+    AssertThrows<InvalidDataException>(() => IrLibraryIndexReader.Read(oversized));
+});
+
+Run("IR library rejects too many entries before validating their contents", () =>
+{
+    var entries = Enumerable.Repeat(new { id = "x" }, IrLibraryIndexReader.MaximumEntries + 1).ToArray();
+    var json = JsonSerializer.SerializeToUtf8Bytes(new { schemaVersion = 1, libraryId = "local", entries });
+    AssertThrows<InvalidDataException>(() => IrLibraryIndexReader.Read(json));
+});
+
 
 Run("partitioned FFT matches direct FIR across partitions and irregular chunks", () =>
 {

@@ -148,11 +148,13 @@ public partial class MainWindow : Window
 
     private async Task StopAudioAsync()
     {
+        string? shutdownWarning = null;
         if (_host is not null)
         {
             var host = _host;
             _host = null;
             await host.DisposeAsync();
+            shutdownWarning = host.ShutdownError;
         }
 
         _activeCaptureDeviceId = null;
@@ -163,7 +165,9 @@ public partial class MainWindow : Window
         StopButton.IsEnabled = false;
         MuteCheckBox.IsEnabled = false;
         MuteCheckBox.IsChecked = true;
-        StatusText.Text = "Parado. Dispositivos liberados.";
+        StatusText.Text = shutdownWarning is null
+            ? "Parado. Dispositivos liberados."
+            : $"Parado. Aviso durante a liberação de recursos: {shutdownWarning}";
         MetricsText.Text = "Nenhuma captura ou reprodução em andamento.";
     }
 

@@ -651,6 +651,26 @@ static IrLibraryIndex ReadSingleEntryIndex(string relativePath, string sha256, i
     return IrLibraryIndexReader.Read(json);
 }
 
+static PresetIrAssociation ReadAssociation(
+    bool enabled = true,
+    string presetId = "preset-1",
+    string libraryId = "local-library",
+    string irId = "cab-1",
+    string? hash = null)
+{
+    var json = JsonSerializer.SerializeToUtf8Bytes(new
+    {
+        schemaVersion = 1,
+        associationId = "assoc-1",
+        presetId,
+        irLibraryId = libraryId,
+        irId,
+        irSha256 = hash ?? new string('A', 64),
+        enabled
+    });
+    return PresetIrAssociationReader.Read(json);
+}
+
 static void WithTempDirectory(Action<string> action)
 {
     var root = Path.Combine(Path.GetTempPath(), "AmpAll-IrTests-" + Guid.NewGuid().ToString("N"));

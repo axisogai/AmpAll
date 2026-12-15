@@ -87,7 +87,7 @@ public static class IrLibraryIndexReader
             var sampleRate = RequiredInt(item, "sampleRate");
             var channels = RequiredInt(item, "channels");
             var frames = RequiredInt(item, "frames");
-            if (sampleRate is < 8_000 or > 384_000 || channels is not (1 or 2) || frames is < 1 or > 30_000_000)
+            if (sampleRate is < 8_000 or > 384_000 || channels is not (1 or 2) || frames is < 1 or > PartitionedFftConvolver.MaximumImpulseTaps)
                 throw new InvalidDataException($"IR '{id}' has invalid audio metadata.");
 
             ValidateOptionalString(item, "author", 120);

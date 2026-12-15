@@ -55,6 +55,12 @@ Run("non-finite IR coefficient is rejected", () =>
 Run("IR above configured maximum is rejected", () =>
     AssertThrows<ArgumentOutOfRangeException>(() => _ = new FirConvolver([1f, 0.5f], maximumTaps: 1)));
 
+Run("stereo FFT rejects IR above the maximum supported frame count", () =>
+{
+    var oversized = new WaveAudioData(48_000, 1, new float[PartitionedFftConvolver.MaximumImpulseTaps + 1]);
+    AssertThrows<ArgumentOutOfRangeException>(() => _ = new StereoPartitionedFftConvolver(oversized));
+});
+
 Run("short output buffer is rejected", () =>
 {
     var convolver = new FirConvolver([1f]);
@@ -195,6 +201,10 @@ Run("IR library reports WAV metadata mismatch", () =>
 });
 Run("IR library rejects malformed JSON", () =>
     AssertThrows<JsonException>(() => IrLibraryIndexReader.Read("{not-json"u8)));
+
+Run("IR library rejects frame counts above the DSP limit", () =>
+    AssertThrows<InvalidDataException>(() => ReadSingleEntryIndex(
+        "long.wav", new string('A', 64), PartitionedFftConvolver.MaximumImpulseTaps + 1)));
 
 Run("IR library rejects an index above the byte limit", () =>
 {

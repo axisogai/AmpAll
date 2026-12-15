@@ -3,10 +3,9 @@ using System.Threading;
 namespace AmpAll.Ir.Dsp;
 
 /// <summary>
-/// Performs allocation-free, sample-wise transitions between convolution engines.
-/// New engines are constructed by the caller (outside the audio callback) and
-/// published atomically. The audio thread owns all active/transition state.
-/// A null engine represents dry bypass.
+/// Performs allocation-free transitions between convolution engines with matched latency.
+/// New engines are constructed by the caller outside the audio callback, then warmed with
+/// one block of live input before crossfading. A null engine represents delayed dry bypass.
 /// </summary>
 public sealed class StereoConvolutionSwitcher
 {
@@ -16,22 +15,35 @@ public sealed class StereoConvolutionSwitcher
     private StereoPartitionedFftConvolver? _transitionTarget;
     private SwapRequest? _pendingRequest;
     private readonly int _transitionFrames;
+    private readonly int _dryDelayFrames;
+    private readonly float[] _dryDelayLeft;
+    private readonly float[] _dryDelayRight;
+    private int _dryDelayPosition;
     private int _transitionPosition;
+    private int _transitionWarmupRemaining;
     private bool _isTransitioning;
 
     public StereoConvolutionSwitcher(
         StereoPartitionedFftConvolver? initialProcessor = null,
-        int transitionFrames = 1_024)
+        int transitionFrames = 1_024,
+        int dryDelayFrames = 256)
     {
         if (transitionFrames < 1)
             throw new ArgumentOutOfRangeException(nameof(transitionFrames));
+        if (dryDelayFrames < 1)
+            throw new ArgumentOutOfRangeException(nameof(dryDelayFrames));
+        if (initialProcessor is not null && initialProcessor.BlockSize != dryDelayFrames)
+            throw new ArgumentException("Initial processor block size must match the switcher's fixed latency.", nameof(initialProcessor));
+
         _active = initialProcessor;
         _transitionFrames = transitionFrames;
+        _dryDelayFrames = dryDelayFrames;
+        _dryDelayLeft = new float[dryDelayFrames];
+        _dryDelayRight = new float[dryDelayFrames];
     }
 
-    public int LatencySamples =>
-        _active?.LatencySamples ?? (_isTransitioning ? _transitionTarget?.LatencySamples : 0) ?? 0;
-
+    /// <summary>Fixed processing latency shared by convolution and dry bypass paths.</summary>
+    public int LatencySamples => _dryDelayFrames;
     public bool IsTransitioning => _isTransitioning;
 
     /// <summary>
@@ -40,6 +52,8 @@ public sealed class StereoConvolutionSwitcher
     /// </summary>
     public void RequestSwap(StereoPartitionedFftConvolver? processor)
     {
+        if (processor is not null && processor.BlockSize != _dryDelayFrames)
+            throw new ArgumentException("New processor block size must match the switcher's fixed latency.", nameof(processor));
         Interlocked.Exchange(ref _pendingRequest, new SwapRequest(processor));
     }
 
@@ -52,6 +66,16 @@ public sealed class StereoConvolutionSwitcher
 
         for (var i = 0; i < interleavedInput.Length; i += 2)
         {
+            var left = interleavedInput[i];
+            var right = interleavedInput[i + 1];
+
+            var delayedLeft = _dryDelayLeft[_dryDelayPosition];
+            var delayedRight = _dryDelayRight[_dryDelayPosition];
+            _dryDelayLeft[_dryDelayPosition] = left;
+            _dryDelayRight[_dryDelayPosition] = right;
+            if (++_dryDelayPosition == _dryDelayFrames)
+                _dryDelayPosition = 0;
+
             if (!_isTransitioning)
             {
                 var request = Interlocked.Exchange(ref _pendingRequest, null);
@@ -59,50 +83,48 @@ public sealed class StereoConvolutionSwitcher
                 {
                     _transitionTarget = request.Processor;
                     _transitionPosition = 0;
+                    _transitionWarmupRemaining = _transitionTarget is null ? 0 : _dryDelayFrames;
                     _isTransitioning = true;
                 }
-            }
-
-            var left = interleavedInput[i];
-            var right = interleavedInput[i + 1];
-
-            if (!_isTransitioning)
-            {
-                if (_active is null)
-                {
-                    interleavedOutput[i] = left;
-                    interleavedOutput[i + 1] = right;
-                }
-                else
-                {
-                    interleavedOutput[i] = _active.ProcessSample(left, right, out var processedRight);
-                    interleavedOutput[i + 1] = processedRight;
-                }
-                continue;
             }
 
             float oldLeft;
             float oldRight;
             if (_active is null)
             {
-                oldLeft = left;
-                oldRight = right;
+                oldLeft = delayedLeft;
+                oldRight = delayedRight;
             }
             else
             {
                 oldLeft = _active.ProcessSample(left, right, out oldRight);
             }
 
+            if (!_isTransitioning)
+            {
+                interleavedOutput[i] = oldLeft;
+                interleavedOutput[i + 1] = oldRight;
+                continue;
+            }
+
             float newLeft;
             float newRight;
             if (_transitionTarget is null)
             {
-                newLeft = left;
-                newRight = right;
+                newLeft = delayedLeft;
+                newRight = delayedRight;
             }
             else
             {
                 newLeft = _transitionTarget.ProcessSample(left, right, out newRight);
+            }
+
+            if (_transitionWarmupRemaining > 0)
+            {
+                _transitionWarmupRemaining--;
+                interleavedOutput[i] = oldLeft;
+                interleavedOutput[i + 1] = oldRight;
+                continue;
             }
 
             var blend = Math.Min(1f, (float)(++_transitionPosition) / _transitionFrames);
@@ -115,6 +137,7 @@ public sealed class StereoConvolutionSwitcher
                 _active = _transitionTarget;
                 _transitionTarget = null;
                 _transitionPosition = 0;
+                _transitionWarmupRemaining = 0;
                 _isTransitioning = false;
             }
         }

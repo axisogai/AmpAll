@@ -53,7 +53,11 @@ Run("non-finite IR coefficient is rejected", () =>
     AssertThrows<ArgumentException>(() => _ = new FirConvolver([float.NaN])));
 
 Run("IR above configured maximum is rejected", () =>
-    AssertThrows<ArgumentOutOfRangeException>(() => _ = new FirConvolver([1f, 0.5f], maximumTaps: 1)));
+{
+    AssertThrows<ArgumentOutOfRangeException>(() => _ = new FirConvolver([1f, 0.5f], maximumTaps: 1));
+    AssertThrows<ArgumentOutOfRangeException>(() => _ = new PartitionedFftConvolver(
+        [1f], maximumTaps: PartitionedFftConvolver.MaximumImpulseTaps + 1));
+});
 
 Run("stereo FFT rejects IR above the maximum supported frame count", () =>
 {

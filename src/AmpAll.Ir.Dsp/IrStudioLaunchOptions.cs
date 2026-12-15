@@ -10,7 +10,7 @@ public sealed record IrStudioLaunchOptions(string? PresetFilePath)
     {
         ArgumentNullException.ThrowIfNull(arguments);
         if (arguments.Count == 0)
-            return new IrStudioLaunchOptions(null);
+            return new IrStudioLaunchOptions((string?)null);
 
         string? presetPath = null;
         for (var index = 0; index < arguments.Count; index++)

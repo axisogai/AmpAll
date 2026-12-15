@@ -327,6 +327,60 @@ Run("preset-to-IR association rejects forged or mismatched validation records", 
     AssertEqual(PresetIrAssociationStatus.IrNotValidated, result.Status);
 });
 
+Run("preset-to-IR association store writes and replaces atomically", () =>
+{
+    WithTempDirectory(root =>
+    {
+        var first = ReadAssociation();
+        var path = PresetIrAssociationStore.WriteAtomic(root, first);
+        AssertEqual(true, File.Exists(path));
+        AssertEqual(1, PresetIrAssociationStore.ReadDirectory(root).Count);
+
+        var updated = first with { Notes = "updated locally" };
+        PresetIrAssociationStore.WriteAtomic(root, updated);
+        var loaded = PresetIrAssociationStore.ReadDirectory(root).Single();
+        AssertEqual("updated locally", loaded.Notes);
+        AssertEqual("assoc-1.json", Path.GetFileName(path));
+    });
+});
+
+Run("preset-to-IR association store preserves the last valid file after rejected input", () =>
+{
+    WithTempDirectory(root =>
+    {
+        var original = ReadAssociation();
+        var path = PresetIrAssociationStore.WriteAtomic(root, original);
+        var before = File.ReadAllBytes(path);
+        AssertThrows<InvalidDataException>(() =>
+            PresetIrAssociationStore.WriteAtomic(root, original with { SchemaVersion = 2 }));
+        AssertSequence(before.Select(value => (float)value).ToArray(),
+            File.ReadAllBytes(path).Select(value => (float)value).ToArray());
+        AssertEqual("assoc-1", PresetIrAssociationStore.ReadDirectory(root).Single().AssociationId);
+    });
+});
+
+Run("preset-to-IR association store rejects noncanonical filenames and duplicate IDs", () =>
+{
+    WithTempDirectory(root =>
+    {
+        var json = JsonSerializer.SerializeToUtf8Bytes(ReadAssociation(), new JsonSerializerOptions
+        {
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase
+        });
+        File.WriteAllBytes(Path.Combine(root, "wrong-name.json"), json);
+        AssertThrows<InvalidDataException>(() => PresetIrAssociationStore.ReadDirectory(root));
+    });
+
+    WithTempDirectory(root =>
+    {
+        var options = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+        var json = JsonSerializer.SerializeToUtf8Bytes(ReadAssociation(), options);
+        File.WriteAllBytes(Path.Combine(root, "assoc-1.json"), json);
+        File.WriteAllBytes(Path.Combine(root, "ASSOC-1.json"), json);
+        AssertThrows<InvalidDataException>(() => PresetIrAssociationStore.ReadDirectory(root));
+    });
+});
+
 Run("partitioned FFT matches direct FIR across partitions and irregular chunks", () =>
 {
     const int blockSize = 64;

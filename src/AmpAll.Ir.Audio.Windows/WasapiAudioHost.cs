@@ -186,11 +186,17 @@ public sealed class WasapiAudioHost : IAsyncDisposable
 
     private void HandleUnexpectedStop(string streamName, Exception? exception)
     {
-        if (exception is null || Volatile.Read(ref _disposed) != 0)
+        // Stop handlers are detached before intentional disposal. Therefore any stop
+        // notification received while the host is alive is unexpected, even when
+        // the backend does not attach an exception to StoppedEventArgs.
+        if (Volatile.Read(ref _disposed) != 0)
             return;
 
         SetMuted(true);
-        AudioFaulted?.Invoke($"Falha na {streamName} WASAPI: {exception.Message}");
+        var detail = exception is null
+            ? "o backend não informou uma exceção"
+            : exception.Message;
+        AudioFaulted?.Invoke($"O fluxo de {streamName} WASAPI foi encerrado inesperadamente: {detail}.");
     }
 
     private void OnCaptureData(

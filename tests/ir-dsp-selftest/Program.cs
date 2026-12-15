@@ -376,7 +376,8 @@ Run("preset-to-IR association store rejects noncanonical filenames and duplicate
         var options = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
         var json = JsonSerializer.SerializeToUtf8Bytes(ReadAssociation(), options);
         File.WriteAllBytes(Path.Combine(root, "assoc-1.json"), json);
-        File.WriteAllBytes(Path.Combine(root, "ASSOC-1.json"), json);
+        var uppercase = JsonSerializer.SerializeToUtf8Bytes(ReadAssociation() with { AssociationId = "ASSOC-1" }, options);
+        File.WriteAllBytes(Path.Combine(root, "ASSOC-1.json"), uppercase);
         AssertThrows<InvalidDataException>(() => PresetIrAssociationStore.ReadDirectory(root));
     });
 });

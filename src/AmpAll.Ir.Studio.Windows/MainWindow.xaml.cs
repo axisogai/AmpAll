@@ -20,9 +20,11 @@ public partial class MainWindow : Window
     private string? _activeRenderDeviceId;
     private bool _handlingAudioFailure;
     private bool _closingAfterStop;
+    private readonly string? _initialPresetPath;
 
-    public MainWindow()
+    public MainWindow(string? initialPresetPath = null)
     {
+        _initialPresetPath = initialPresetPath;
         InitializeComponent();
         _metricsTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
         _metricsTimer.Tick += (_, _) => UpdateMetrics();
@@ -30,8 +32,43 @@ public partial class MainWindow : Window
         _endpointMonitor = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
         _endpointMonitor.Tick += EndpointMonitor_Tick;
         _endpointMonitor.Start();
-        Loaded += (_, _) => RefreshDevices();
+        Loaded += (_, _) =>
+        {
+            RefreshDevices();
+            LoadInitialPresetContext();
+        };
         Closing += OnWindowClosing;
+    }
+
+    private void LoadInitialPresetContext()
+    {
+        if (_initialPresetPath is null)
+            return;
+
+        try
+        {
+            var info = new FileInfo(_initialPresetPath);
+            const long maximumPresetBytes = 16 * 1024 * 1024;
+            if (!info.Exists)
+                throw new FileNotFoundException("O arquivo de preset informado não existe.", _initialPresetPath);
+            if (info.Length <= 0 || info.Length > maximumPresetBytes)
+                throw new InvalidDataException($"O arquivo de preset deve ter entre 1 byte e {maximumPresetBytes:N0} bytes.");
+
+            var bytes = File.ReadAllBytes(_initialPresetPath);
+            if (bytes.Length == 0 || bytes.Length > maximumPresetBytes)
+                throw new InvalidDataException("O tamanho do arquivo de preset mudou durante a leitura ou está fora do limite.");
+
+            var presetId = LocalPresetIdentity.FromBytes(bytes);
+            PresetContextText.Text = $"Arquivo: {Path.GetFileName(_initialPresetPath)}\nIdentidade local: {presetId}\nA identidade representa os bytes exatos do arquivo; sua estrutura ainda não foi validada nesta tela.";
+            PresetContextText.ToolTip = Path.GetFullPath(_initialPresetPath);
+            StatusText.Text = "Contexto de preset local recebido. Nenhum preset foi alterado e nenhum dispositivo de áudio foi aberto.";
+        }
+        catch (Exception ex)
+        {
+            PresetContextText.Text = "Não foi possível identificar o preset local recebido. Nenhuma associação será aplicada.";
+            StatusText.Text = "Falha ao ler o contexto de preset local.";
+            MessageBox.Show(this, ex.Message, "Preset local indisponível", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
     }
 
     private void RefreshDevices_Click(object sender, RoutedEventArgs e) => RefreshDevices();

@@ -81,19 +81,29 @@ public sealed class StereoConvolutionSwitcher
                 continue;
             }
 
-            var oldLeft = _active is null
-                ? left
-                : _active.ProcessSample(left, right, out _);
-            var oldRight = _active is null
-                ? right
-                : _active.ProcessRightSample;
+            float oldLeft;
+            float oldRight;
+            if (_active is null)
+            {
+                oldLeft = left;
+                oldRight = right;
+            }
+            else
+            {
+                oldLeft = _active.ProcessSample(left, right, out oldRight);
+            }
 
-            var newLeft = _transitionTarget is null
-                ? left
-                : _transitionTarget.ProcessSample(left, right, out var processedNewRight);
-            var newRight = _transitionTarget is null
-                ? right
-                : _transitionTarget.ProcessRightSample;
+            float newLeft;
+            float newRight;
+            if (_transitionTarget is null)
+            {
+                newLeft = left;
+                newRight = right;
+            }
+            else
+            {
+                newLeft = _transitionTarget.ProcessSample(left, right, out newRight);
+            }
 
             var blend = Math.Min(1f, (float)(++_transitionPosition) / _transitionFrames);
             var inverse = 1f - blend;

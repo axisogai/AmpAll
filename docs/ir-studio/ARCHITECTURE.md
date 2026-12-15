@@ -57,7 +57,7 @@ Alternativa caso o USB da AMPLIFi não forneça o ponto de sinal necessário: in
 - `StereoPartitionedFftConvolver` mantém dois motores independentes, duplica IR mono para L/R ou separa canais de IR estéreo. Continua sendo dual-mono, não uma matriz 2x2 de crossfeed.
 - `WaveResampler` converte IRs mono/estéreo entre 8 e 384 kHz por sinc com janela Hann (raio padrão de 24 amostras), somente no carregamento offline; limita a saída a 30 milhões de frames e valida amostras finitas.
 - Troca de IR deve preparar o novo estado em thread de trabalho e efetuar a troca em fronteira segura de bloco; nunca liberar buffers ainda usados pelo callback.
-- CI executa 38 testes DSP e 8 testes de áudio offline determinísticos, incluindo comparação da FFT particionada mono/estéreo com a FIR direta em IRs multi-partição e comprimentos de partição de fronteira, blocos irregulares, reset, ausência de alocações gerenciadas no `Process`, validação de índice, SHA-256 e WAV.
+- CI executa 41 testes DSP e 9 testes de áudio offline determinísticos, incluindo comparação da FFT particionada mono/estéreo com a FIR direta em IRs multi-partição e comprimentos de partição de fronteira, blocos irregulares, reset, ausência de alocações gerenciadas no `Process`, validação de índice, SHA-256 e WAV.
 - Benchmark informativo no runner Windows do GitHub Actions (4.096 amostras, bloco 256): em uma execução recente, IR de 4.096 taps — FIR 63,175 ms / FFT 1,729 ms (36,53x). Os resultados para IRs menores variam bastante entre execuções (ruído de máquina compartilhada/JIT); não são um benchmark de produção nem certificam operação em tempo real.
 - Medir underruns, xruns e latência real apenas no host e no PC/driver finais; não prometer latência baixa antes dessas medições.
 

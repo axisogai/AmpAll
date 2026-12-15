@@ -66,7 +66,7 @@ public sealed class WasapiAudioHost : IAsyncDisposable
             preparedProcessor = new StereoPartitionedFftConvolver(preparedIr, fftBlockSize);
         }
 
-        _processor = new StereoConvolutionSwitcher(preparedProcessor, checked(fftBlockSize * 4));
+        _processor = new StereoConvolutionSwitcher(preparedProcessor, checked(fftBlockSize * 4), fftBlockSize);
     }
 
     public bool IsStarted => Volatile.Read(ref _started) != 0;

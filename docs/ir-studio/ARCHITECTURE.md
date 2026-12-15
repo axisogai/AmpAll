@@ -1,6 +1,6 @@
 # AmpAll IR Studio — arquitetura e plano de implementação
 
-Status: DSP offline com FIR de referência, FFT particionada mono/estéreo e resampling windowed-sinc implementados; host WASAPI compartilhado e troca de IR ao vivo com aquecimento e crossfade de latência alinhada implementados; validações offline cobertas por CI. A detecção offline de endpoints indisponíveis e a recuperação manual da rota foram implementadas; dispositivos reais e rota física ainda não foram validados.
+Status: DSP offline com FIR de referência, FFT particionada mono/estéreo e resampling windowed-sinc implementados; host WASAPI compartilhado e troca de IR ao vivo com aquecimento e crossfade de latência alinhada implementados; leitor e resolvedor fail-closed da associação local preset/IR implementados. Validações offline cobertas por CI. A detecção offline de endpoints indisponíveis e a recuperação manual da rota foram implementadas; dispositivos reais e rota física ainda não foram validados. Persistência e interface de edição das associações ainda estão pendentes.
 Escopo: Windows, processamento local em tempo real, sem depender de nuvem.
 
 ## 1. Objetivo
@@ -58,7 +58,7 @@ Alternativa caso o USB da AMPLIFi não forneça o ponto de sinal necessário: in
 - `WaveResampler` converte IRs mono/estéreo entre 8 e 384 kHz por sinc com janela Hann (raio padrão de 24 amostras), somente no carregamento offline; limita a saída a 1.048.576 frames por canal, alinhado ao limite do convolver FFT, e valida amostras finitas.
 - O índice JSON da biblioteca local é limitado a 8 MiB e 10.000 entradas; o leitor rejeita esses excessos antes de alocar estruturas proporcionais ao conteúdo. O esquema também declara o limite de 10.000 entradas e 1.048.576 frames por canal por IR.
 - Troca de IR deve preparar o novo estado em thread de trabalho e efetuar a troca em fronteira segura de bloco; nunca liberar buffers ainda usados pelo callback.
-- CI executa 46 testes DSP e 13 testes de áudio offline determinísticos, incluindo teste concorrente produtor/consumidor SPSC com verificação da ordem dos frames e teste dos contadores de flags WASAPI (`DataDiscontinuity`/`TimestampError`), além da comparação da FFT particionada mono/estéreo com a FIR direta em IRs multi-partição e comprimentos de partição de fronteira, blocos irregulares, reset, ausência de alocações gerenciadas no `Process`, validação de índice, SHA-256, WAV e limites de recursos.
+- CI executa 54 testes DSP e 13 testes de áudio offline determinísticos, incluindo testes do leitor/resolvedor de associação preset/IR (versão, tamanho, propriedades desconhecidas, identidade do preset, biblioteca, IR, SHA-256 e validação exata do registro), teste concorrente produtor/consumidor SPSC com verificação da ordem dos frames e teste dos contadores de flags WASAPI (`DataDiscontinuity`/`TimestampError`), além da comparação da FFT particionada mono/estéreo com a FIR direta em IRs multi-partição e comprimentos de partição de fronteira, blocos irregulares, reset, ausência de alocações gerenciadas no `Process`, validação de índice, SHA-256, WAV e limites de recursos.
 - Benchmark informativo no runner Windows do GitHub Actions (4.096 amostras, bloco 256): em uma execução recente, IR de 4.096 taps — FIR 63,175 ms / FFT 1,729 ms (36,53x). Os resultados para IRs menores variam bastante entre execuções (ruído de máquina compartilhada/JIT); não são um benchmark de produção nem certificam operação em tempo real.
 - Os contadores `DataDiscontinuity` e `TimestampError` refletem flags explícitas por pacote fornecidas pelo WASAPI no callback de captura; não quantificam frames ausentes. O contador offline de starvation do ring buffer também não substitui métricas completas de xrun do backend. Medir comportamento do driver, latência real e estabilidade apenas no host e no PC/driver finais; não prometer latência baixa antes dessas medições.
 
@@ -86,23 +86,7 @@ O CI compila o host e a interface WPF e executa treze testes de áudio offline s
 
 ## 7. Contrato de metadados local (associação preset/IR)
 
-Exemplo ilustrativo:
-
-```json
-{
-  "schemaVersion": 1,
-  "presetId": "local-preset-id",
-  "ir": {
-    "relativePath": "IRs/Example/4x12-sm57.wav",
-    "sha256": "hash-do-arquivo",
-    "mix": 1.0,
-    "inputGainDb": 0.0,
-    "outputGainDb": 0.0,
-    "lowCutHz": 70,
-    "highCutHz": 12000
-  }
-}
-```
+O esquema `schemas/preset-ir-association-v1.schema.json` define a associação local versão 1. A especificação operacional está em [PRESET-IR-CONTRACT.md](PRESET-IR-CONTRACT.md). A associação referencia `presetId`, `irLibraryId`, `irId` e `irSha256`; não armazena caminhos de arquivos nem parâmetros DSP ainda não implementados.
 
 
 ### 7.1 Índice da biblioteca local
@@ -120,6 +104,12 @@ Antes de disponibilizar uma IR para processamento, a validação:
 Qualquer estado diferente de `Valid` significa que a entrada deve permanecer em bypass. A validação é somente leitura: não altera nem regrava os arquivos da biblioteca. O índice e o esquema são metadados da biblioteca; não substituem o contrato separado de associação de IR a um preset local.
 
 O exemplo não representa uma IR incluída. Caminhos devem ser relativos à biblioteca do usuário; nenhuma IR será baixada automaticamente. Ausência ou hash divergente deve resultar em aviso e bypass seguro, nunca em substituição silenciosa.
+
+### 7.2 Associação local preset/IR
+
+`PresetIrAssociationReader` faz parsing estrito do documento de associação (limite de 64 KiB, versão 1, propriedades permitidas, IDs e SHA-256). Seu resolvedor só retorna `Ready` quando o preset selecionado, a biblioteca, a entrada e o hash correspondem e existe exatamente um resultado `Valid` da validação da biblioteca para o mesmo registro. Associação desabilitada, preset divergente, biblioteca/IR ausente, hash divergente ou validação ausente/inconsistente permanecem inativos.
+
+O resolvedor não acessa arquivos diretamente nem substitui a validação de `IrLibraryIndexReader`; usa apenas os resultados desta. Persistência atômica, detecção de associações duplicadas entre arquivos e UI de edição ainda não estão implementadas.
 
 ## 8. Segurança e experiência de uso
 

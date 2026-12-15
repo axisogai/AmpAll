@@ -73,6 +73,8 @@ public partial class MainWindow : Window
                 throw new InvalidDataException("O arquivo WAV excede o limite de tamanho permitido.");
 
             var audio = WaveReader.Read(File.ReadAllBytes(dialog.FileName));
+            if (audio.FrameCount > PartitionedFftConvolver.MaximumImpulseTaps)
+                throw new InvalidDataException($"A IR não pode exceder {PartitionedFftConvolver.MaximumImpulseTaps:N0} frames por canal.");
             _host?.SetImpulseResponse(audio);
             _loadedIr = audio;
             _loadedIrPath = dialog.FileName;

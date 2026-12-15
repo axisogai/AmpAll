@@ -22,6 +22,23 @@ Run("local preset identity is deterministic, content-addressed and rejects empty
 });
 
 
+Run("IR Studio launch arguments accept local preset paths and reject ambiguity", () =>
+{
+    var noPreset = IrStudioLaunchOptions.Parse(Array.Empty<string>());
+    AssertEqual<string?>(null, noPreset.PresetFilePath);
+
+    var separated = IrStudioLaunchOptions.Parse(["--preset-file", Path.Combine("presets", "clean.bin")]);
+    AssertEqual(Path.GetFullPath(Path.Combine("presets", "clean.bin")), separated.PresetFilePath);
+
+    var combined = IrStudioLaunchOptions.Parse(["--preset-file=" + Path.Combine("presets", "lead.bin")]);
+    AssertEqual(Path.GetFullPath(Path.Combine("presets", "lead.bin")), combined.PresetFilePath);
+
+    AssertThrows<ArgumentException>(() => IrStudioLaunchOptions.Parse(["--preset-file"]));
+    AssertThrows<ArgumentException>(() => IrStudioLaunchOptions.Parse(["--preset-file", ""]));
+    AssertThrows<ArgumentException>(() => IrStudioLaunchOptions.Parse(["--preset-file", "one.bin", "--preset-file", "two.bin"]));
+    AssertThrows<ArgumentException>(() => IrStudioLaunchOptions.Parse(["--unknown"]));
+});
+
 Run("delta IR reproduces input", () =>
 {
     var convolver = new FirConvolver([1f]);

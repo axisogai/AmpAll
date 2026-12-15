@@ -160,6 +160,18 @@ Run("render provider applies output gain and clamps unsafe peaks", () =>
 });
 
 
+Run("WASAPI capture diagnostics count discontinuity and timestamp flags per packet", () =>
+{
+    var diagnostics = new WasapiCaptureDiagnostics();
+    diagnostics.Record(NAudio.CoreAudioApi.AudioClientBufferFlags.None);
+    diagnostics.Record(NAudio.CoreAudioApi.AudioClientBufferFlags.Silent);
+    diagnostics.Record(NAudio.CoreAudioApi.AudioClientBufferFlags.DataDiscontinuity);
+    diagnostics.Record(NAudio.CoreAudioApi.AudioClientBufferFlags.TimestampError);
+    diagnostics.Record(NAudio.CoreAudioApi.AudioClientBufferFlags.DataDiscontinuity | NAudio.CoreAudioApi.AudioClientBufferFlags.TimestampError);
+    AssertEqual(2L, diagnostics.DataDiscontinuityPackets);
+    AssertEqual(2L, diagnostics.TimestampErrorPackets);
+});
+
 Run("WASAPI host construction is muted and does not start devices", () =>
 {
     var ir = new AmpAll.Ir.Dsp.WaveAudioData(48_000, 1, [1f, 0.5f]);

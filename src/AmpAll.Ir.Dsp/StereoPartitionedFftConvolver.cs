@@ -18,6 +18,9 @@ public sealed class StereoPartitionedFftConvolver
         if (impulseResponse.Samples.Length == 0 ||
             impulseResponse.Samples.Length % impulseResponse.Channels != 0)
             throw new ArgumentException("IR sample data is invalid.", nameof(impulseResponse));
+        if (impulseResponse.FrameCount > PartitionedFftConvolver.MaximumImpulseTaps)
+            throw new ArgumentOutOfRangeException(nameof(impulseResponse),
+                $"IR length cannot exceed {PartitionedFftConvolver.MaximumImpulseTaps:N0} frames per channel.");
 
         if (impulseResponse.Channels == 1)
         {

@@ -1,6 +1,6 @@
 # Local preset-to-IR association contract
 
-Status: schema v1, strict JSON reader, fail-closed resolver, atomic local file store and content-addressed local preset identity are implemented and covered by offline tests. UI editing and integration with the main preset-selection workflow are not implemented yet.
+Status: schema v1, strict JSON reader, fail-closed resolver, atomic local file store, content-addressed local preset identity and one-way Windows preset-editor launch handoff are implemented. Interactive association editing, IR library selection within the preset editor, and automatic association resolution/application remain pending.
 
 ## Purpose
 

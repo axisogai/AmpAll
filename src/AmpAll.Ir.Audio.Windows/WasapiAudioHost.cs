@@ -83,6 +83,9 @@ public sealed class WasapiAudioHost : IAsyncDisposable
     public float OutputPeak => _provider?.OutputPeak ?? 0f;
     public string? ShutdownError => Volatile.Read(ref _shutdownError);
 
+    /// <summary>Raised when capture or playback stops unexpectedly because the WASAPI backend reports an error.</summary>
+    public event Action<string>? AudioFaulted;
+
     /// <summary>Explicitly enable or disable output. The initial state is always muted.</summary>
     public void SetMuted(bool muted)
     {
@@ -159,6 +162,8 @@ public sealed class WasapiAudioHost : IAsyncDisposable
             _player.Init(_provider);
 
             _recorder.DataAvailable += OnCaptureData;
+            _recorder.RecordingStopped += OnRecordingStopped;
+            _player.PlaybackStopped += OnPlaybackStopped;
             _recorder.StartRecording();
             _player.Play();
         }
@@ -168,6 +173,21 @@ public sealed class WasapiAudioHost : IAsyncDisposable
             DisposeAsync().AsTask().GetAwaiter().GetResult();
             throw;
         }
+    }
+
+    private void OnRecordingStopped(object? sender, StoppedEventArgs e) =>
+        HandleUnexpectedStop("captura", e.Exception);
+
+    private void OnPlaybackStopped(object? sender, StoppedEventArgs e) =>
+        HandleUnexpectedStop("reprodução", e.Exception);
+
+    private void HandleUnexpectedStop(string streamName, Exception? exception)
+    {
+        if (exception is null || Volatile.Read(ref _disposed) != 0)
+            return;
+
+        SetMuted(true);
+        AudioFaulted?.Invoke($"Falha na {streamName} WASAPI: {exception.Message}");
     }
 
     private void OnCaptureData(
@@ -218,7 +238,8 @@ public sealed class WasapiAudioHost : IAsyncDisposable
         if (_recorder is not null)
         {
             _recorder.DataAvailable -= OnCaptureData;
-            try { _recorder.StopRecording(); } catch (Exception ex) { cleanupError ??= ex; }
+            _recorder.RecordingStopped -= OnRecordingStopped;
+            try { _recorder.StopRecording();} catch (Exception ex) { cleanupError ??= ex; }
             try { await _recorder.DisposeAsync().ConfigureAwait(false); }
             catch (Exception ex) { cleanupError ??= ex; }
             _recorder = null;
@@ -226,6 +247,7 @@ public sealed class WasapiAudioHost : IAsyncDisposable
 
         if (_player is not null)
         {
+            _player.PlaybackStopped -= OnPlaybackStopped;
             try { _player.Stop(); } catch (Exception ex) { cleanupError ??= ex; }
             try { await _player.DisposeAsync().ConfigureAwait(false); }
             catch (Exception ex) { cleanupError ??= ex; }

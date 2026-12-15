@@ -37,11 +37,17 @@ public sealed record IrLibraryValidationResult(
 /// </summary>
 public static class IrLibraryIndexReader
 {
+    public const int MaximumIndexBytes = 8 * 1024 * 1024;
+    public const int MaximumEntries = 10_000;
+
     private static readonly Regex IdPattern = new("^[A-Za-z0-9._-]{1,80}$", RegexOptions.CultureInvariant);
     private static readonly Regex HashPattern = new("^[A-Fa-f0-9]{64}$", RegexOptions.CultureInvariant);
 
     public static IrLibraryIndex Read(ReadOnlySpan<byte> json)
     {
+        if (json.Length > MaximumIndexBytes)
+            throw new InvalidDataException($"IR library index exceeds the {MaximumIndexBytes:N0}-byte limit.");
+
         using var document = JsonDocument.Parse(json.ToArray());
         var root = document.RootElement;
         RequireObject(root, "index");
@@ -58,7 +64,10 @@ public static class IrLibraryIndexReader
         if (!root.TryGetProperty("entries", out var entriesElement) || entriesElement.ValueKind != JsonValueKind.Array)
             throw new InvalidDataException("Index entries must be an array.");
 
-        var entries = new List<IrLibraryEntry>();
+        if (entriesElement.GetArrayLength() > MaximumEntries)
+            throw new InvalidDataException($"IR library index exceeds the {MaximumEntries:N0}-entry limit.");
+
+        var entries = new List<IrLibraryEntry>(entriesElement.GetArrayLength());
         var ids = new HashSet<string>(StringComparer.Ordinal);
         foreach (var item in entriesElement.EnumerateArray())
         {

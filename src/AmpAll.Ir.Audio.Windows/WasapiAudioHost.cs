@@ -32,6 +32,7 @@ public sealed class WasapiAudioHost : IAsyncDisposable
     private int _started;
     private int _disposed;
     private long _invalidCapturePackets;
+    private readonly WasapiCaptureDiagnostics _captureDiagnostics = new();
     private int _inputPeakBits;
     private string? _shutdownError;
 
@@ -81,6 +82,10 @@ public sealed class WasapiAudioHost : IAsyncDisposable
     /// <summary>Render frames filled with silence because the input ring buffer lacked data; this is not a WASAPI driver xrun counter.</summary>
     public long RenderUnderrunFrames => _ringBuffer.UnderrunFrames;
     public long InvalidCapturePackets => Interlocked.Read(ref _invalidCapturePackets);
+    /// <summary>Capture packets marked by WASAPI as containing a data discontinuity; this is a packet count, not a lost-frame count.</summary>
+    public long CaptureDiscontinuityPackets => _captureDiagnostics.DataDiscontinuityPackets;
+    /// <summary>Capture packets marked by WASAPI with a timestamp error; this is a packet count, not a measured latency.</summary>
+    public long CaptureTimestampErrorPackets => _captureDiagnostics.TimestampErrorPackets;
     public int BufferedFrames => _ringBuffer.AvailableFrames;
     public float InputPeak => BitConverter.Int32BitsToSingle(Volatile.Read(ref _inputPeakBits));
     public float OutputPeak => _provider?.OutputPeak ?? 0f;
@@ -207,6 +212,7 @@ public sealed class WasapiAudioHost : IAsyncDisposable
     {
         _ = devicePosition;
         _ = qpcPosition;
+        _captureDiagnostics.Record(flags);
         if ((buffer.Length & 7) != 0)
         {
             Interlocked.Increment(ref _invalidCapturePackets);
@@ -290,5 +296,26 @@ public sealed class WasapiAudioHost : IAsyncDisposable
         Volatile.Write(ref _started, 0);
         if (cleanupError is not null)
             Volatile.Write(ref _shutdownError, cleanupError.Message);
+    }
+}
+
+/// <summary>
+/// Thread-safe counters for WASAPI capture packet status flags. These count flagged packets;
+/// they do not estimate the number of missing frames or end-to-end latency.
+/// </summary>
+public sealed class WasapiCaptureDiagnostics
+{
+    private long _dataDiscontinuityPackets;
+    private long _timestampErrorPackets;
+
+    public long DataDiscontinuityPackets => Interlocked.Read(ref _dataDiscontinuityPackets);
+    public long TimestampErrorPackets => Interlocked.Read(ref _timestampErrorPackets);
+
+    public void Record(AudioClientBufferFlags flags)
+    {
+        if ((flags & AudioClientBufferFlags.DataDiscontinuity) != 0)
+            Interlocked.Increment(ref _dataDiscontinuityPackets);
+        if ((flags & AudioClientBufferFlags.TimestampError) != 0)
+            Interlocked.Increment(ref _timestampErrorPackets);
     }
 }

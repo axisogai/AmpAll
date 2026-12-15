@@ -172,6 +172,16 @@ Run("WASAPI capture diagnostics count discontinuity and timestamp flags per pack
     AssertEqual(2L, diagnostics.TimestampErrorPackets);
 });
 
+Run("WASAPI host validates FFT block size even when starting in dry bypass", () =>
+{
+    AssertThrows<ArgumentOutOfRangeException>(() =>
+        _ = new WasapiAudioHost("explicit-capture-id", "explicit-render-id", fftBlockSize: 0));
+    AssertThrows<ArgumentOutOfRangeException>(() =>
+        _ = new WasapiAudioHost("explicit-capture-id", "explicit-render-id", fftBlockSize: 300));
+    AssertThrows<ArgumentOutOfRangeException>(() =>
+        _ = new WasapiAudioHost("explicit-capture-id", "explicit-render-id", fftBlockSize: 4_096));
+});
+
 Run("WASAPI host construction is muted and does not start devices", () =>
 {
     var ir = new AmpAll.Ir.Dsp.WaveAudioData(48_000, 1, [1f, 0.5f]);

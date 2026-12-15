@@ -32,6 +32,12 @@ Consequences are intentional: byte-identical copies have the same identity regar
 
 This content hash identifies the complete file, not a semantic preset model. It is suitable for exact-file association and change detection; it does not prove that a file is structurally valid. The existing preset parser/provenance checks remain responsible for deciding whether a file can be edited. The identity is local metadata only.
 
+## Windows launch integration
+
+The legacy Windows preset editor exposes **Abrir IR Studio...**. The user selects the IR Studio executable; the editor launches it with `--preset-file "<absolute path>"`. The editor refuses to launch while the preset has unsaved in-memory changes, so the handoff always identifies the exact saved file rather than a stale or ambiguous editor buffer. The IR Studio accepts either `--preset-file <path>` or `--preset-file=<path>`, rejects unknown/duplicate/missing arguments, reads the local file (1 byte to 16 MiB), and displays its content-addressed identity. The launch context does not validate the preset's binary structure; it only identifies the exact bytes. No preset file is modified, no audio endpoint is opened automatically, and audio remains stopped/muted until the user explicitly starts it.
+
+This is a one-way process launch contract, not a live synchronization channel. If the user edits and saves the preset after opening IR Studio, the existing IR Studio window continues to represent the original bytes; close and relaunch it from the editor to refresh the identity. A future live-edit workflow must define explicit version notifications and revalidation before applying an association.
+
 ## Fail-closed behavior
 
 At runtime, an association must remain inactive and the audio path must stay in bypass if any of these conditions occur:

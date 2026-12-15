@@ -66,10 +66,13 @@ public partial class MainWindow : Window
                 throw new InvalidDataException("O arquivo WAV excede o limite de tamanho permitido.");
 
             var audio = WaveReader.Read(File.ReadAllBytes(dialog.FileName));
+            _host?.SetImpulseResponse(audio);
             _loadedIr = audio;
             _loadedIrPath = dialog.FileName;
             IrInfoText.Text = $"{Path.GetFileName(dialog.FileName)} — {audio.SampleRate:N0} Hz, {audio.Channels} canal(is), {audio.FrameCount:N0} frames";
-            StatusText.Text = "IR validada e preparada para carregamento offline.";
+            StatusText.Text = _host is null
+                ? "IR validada e preparada para carregamento."
+                : "Nova IR preparada; transição gradual solicitada sem interromper o áudio.";
         }
         catch (Exception ex)
         {
@@ -82,9 +85,13 @@ public partial class MainWindow : Window
 
     private void ClearIr_Click(object sender, RoutedEventArgs e)
     {
+        _host?.SetImpulseResponse(null);
         _loadedIr = null;
         _loadedIrPath = null;
         IrInfoText.Text = "Sem IR selecionada — modo direto (bypass de convolução).";
+        StatusText.Text = _host is null
+            ? "IR removida. O áudio permanece parado."
+            : "Bypass solicitado com transição gradual; o áudio continua ativo.";
     }
 
     private void Start_Click(object sender, RoutedEventArgs e)
@@ -170,7 +177,7 @@ public partial class MainWindow : Window
         if (_host is null)
             return;
         var irName = _loadedIrPath is null ? "bypass" : Path.GetFileName(_loadedIrPath);
-        MetricsText.Text = $"IR: {irName} | Pico entrada: {_host.InputPeak:0.000} | Pico saída: {_host.OutputPeak:0.000} | DSP: {_host.DspLatencySamples} amostras ({_host.DspLatencyMilliseconds:F1} ms) | Buffer: {_host.BufferedFrames} frames | Descartados: {_host.DroppedCaptureFrames} | Underruns: {_host.RenderUnderrunFrames} | Pacotes inválidos: {_host.InvalidCapturePackets}";
+        MetricsText.Text = $"IR: {irName} | Pico entrada: {_host.InputPeak:0.000} | Pico saída: {_host.OutputPeak:0.000} | DSP: {_host.DspLatencySamples} amostras ({_host.DspLatencyMilliseconds:F1} ms) | Buffer: {_host.BufferedFrames} frames | Descartados: {_host.DroppedCaptureFrames} | Underruns: {_host.RenderUnderrunFrames} | IR em transição: {_host.IsIrTransitioning} | Pacotes inválidos: {_host.InvalidCapturePackets}";
     }
 
     private async void OnWindowClosing(object? sender, CancelEventArgs e)

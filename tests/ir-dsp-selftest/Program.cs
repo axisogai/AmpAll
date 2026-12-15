@@ -16,7 +16,7 @@ Run("local preset identity is deterministic, content-addressed and rejects empty
     AssertEqual(first, identicalCopy);
     AssertEqual(true, first.StartsWith("sha256-", StringComparison.Ordinal));
     AssertEqual(71, first.Length);
-    AssertEqual(true, first.All(character => char.IsAsciiHexDigit(character) || character == '-'));
+    AssertEqual(true, first.AsSpan(7).ToString().All(char.IsAsciiHexDigit));
     AssertEqual(false, String.Equals(first, changed, StringComparison.Ordinal));
     AssertThrows<ArgumentException>(() => LocalPresetIdentity.FromBytes(ReadOnlySpan<byte>.Empty));
 });

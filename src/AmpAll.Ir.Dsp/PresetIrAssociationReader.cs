@@ -97,6 +97,8 @@ public static class PresetIrAssociationReader
         ArgumentNullException.ThrowIfNull(library);
         ArgumentNullException.ThrowIfNull(validationResults);
 
+        if (association.SchemaVersion != 1 || library.SchemaVersion != 1)
+            return new(PresetIrAssociationStatus.IrNotValidated, null, "Association or IR library schema version is unsupported.");
         if (!association.Enabled)
             return new(PresetIrAssociationStatus.Disabled, null, "Association is disabled.");
         if (!association.PresetId.Equals(currentPresetId, StringComparison.Ordinal))
@@ -115,8 +117,11 @@ public static class PresetIrAssociationReader
 
         var validations = validationResults.Where(result =>
             result.Entry.Id.Equals(entry.Id, StringComparison.Ordinal)).Take(2).ToArray();
-        if (validations.Length != 1 || validations[0].Status != IrLibraryEntryStatus.Valid)
-            return new(PresetIrAssociationStatus.IrNotValidated, null, "Referenced IR has not passed file, hash, WAV and metadata validation.");
+        if (validations.Length != 1 ||
+            validations[0].Status != IrLibraryEntryStatus.Valid ||
+            validations[0].Entry != entry ||
+            string.IsNullOrWhiteSpace(validations[0].ResolvedPath))
+            return new(PresetIrAssociationStatus.IrNotValidated, null, "Referenced IR has not passed file, hash, WAV and metadata validation for this exact library entry.");
 
         return new(PresetIrAssociationStatus.Ready, entry, null);
     }

@@ -211,7 +211,7 @@ public partial class MainWindow : Window
         if (captureActive && renderActive)
             return;
 
-        _handlingEndpointLoss = true;
+        _handlingAudioFailure = true;
         try
         {
             _host.SetMuted(true);
@@ -221,7 +221,7 @@ public partial class MainWindow : Window
         }
         finally
         {
-            _handlingEndpointLoss = false;
+            _handlingAudioFailure = false;
         }
     }
 

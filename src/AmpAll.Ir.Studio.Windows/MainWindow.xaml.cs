@@ -18,7 +18,7 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _endpointMonitor;
     private string? _activeCaptureDeviceId;
     private string? _activeRenderDeviceId;
-    private bool _handlingEndpointLoss;
+    private bool _handlingAudioFailure;
     private bool _closingAfterStop;
 
     public MainWindow()
@@ -119,10 +119,11 @@ public partial class MainWindow : Window
             MuteCheckBox.IsChecked = true;
             candidate = new WasapiAudioHost(capture.Id, render.Id, sampleRate, bufferMilliseconds: 40,
                 ringBufferFrames: 4_096, impulseResponse: _loadedIr, fftBlockSize: 256);
+            candidate.AudioFaulted += OnAudioFaulted;
+            _host = candidate;
             candidate.SetMuted(true);
             candidate.SetOutputGain((float)OutputGainSlider.Value);
             candidate.Start();
-            _host = candidate;
             _activeCaptureDeviceId = capture.Id;
             _activeRenderDeviceId = render.Id;
             candidate = null;
@@ -138,7 +139,12 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             if (candidate is not null)
+            {
+                if (ReferenceEquals(_host, candidate))
+                    _host = null;
+                candidate.AudioFaulted -= OnAudioFaulted;
                 candidate.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            }
             StatusText.Text = "Falha ao iniciar a rota de áudio.";
             MessageBox.Show(this, ex.Message, "Falha WASAPI", MessageBoxButton.OK, MessageBoxImage.Error);
         }
@@ -153,6 +159,7 @@ public partial class MainWindow : Window
         {
             var host = _host;
             _host = null;
+            host.AudioFaulted -= OnAudioFaulted;
             await host.DisposeAsync();
             shutdownWarning = host.ShutdownError;
         }
@@ -171,9 +178,31 @@ public partial class MainWindow : Window
         MetricsText.Text = "Nenhuma captura ou reprodução em andamento.";
     }
 
+    private void OnAudioFaulted(string message)
+    {
+        Dispatcher.BeginInvoke(new Action(async () =>
+        {
+            if (_host is null || _handlingAudioFailure)
+                return;
+
+            _handlingAudioFailure = true;
+            try
+            {
+                _host.SetMuted(true);
+                await StopAudioAsync();
+                RefreshDevices();
+                StatusText.Text = $"{message} A rota foi silenciada e encerrada; confira os dispositivos e inicie novamente de forma manual.";
+            }
+            finally
+            {
+                _handlingAudioFailure = false;
+            }
+        }));
+    }
+
     private async void EndpointMonitor_Tick(object? sender, EventArgs e)
     {
-        if (_host is null || _handlingEndpointLoss ||
+        if (_host is null || _handlingAudioFailure ||
             _activeCaptureDeviceId is null || _activeRenderDeviceId is null)
             return;
 

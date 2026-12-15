@@ -51,6 +51,8 @@ public sealed class WasapiAudioHost : IAsyncDisposable
             throw new ArgumentOutOfRangeException(nameof(sampleRate));
         if (bufferMilliseconds is < 10 or > 500)
             throw new ArgumentOutOfRangeException(nameof(bufferMilliseconds));
+        if (fftBlockSize is < 32 or > 2_048 || (fftBlockSize & (fftBlockSize - 1)) != 0)
+            throw new ArgumentOutOfRangeException(nameof(fftBlockSize), "FFT block size must be a power of two between 32 and 2048.");
 
         _captureDeviceId = captureDeviceId;
         _renderDeviceId = renderDeviceId;

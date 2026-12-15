@@ -240,7 +240,8 @@ public sealed class WasapiAudioHost : IAsyncDisposable
         try { _enumerator?.Dispose(); } catch (Exception ex) { cleanupError ??= ex; }
         _enumerator = null;
 
-        _ringBuffer.Reset();
+        // Do not reset the SPSC buffer here: a backend that failed to stop may still
+        // have a callback in flight. The buffer becomes collectible with this host.
         Volatile.Write(ref _started, 0);
         if (cleanupError is not null)
             Volatile.Write(ref _shutdownError, cleanupError.Message);

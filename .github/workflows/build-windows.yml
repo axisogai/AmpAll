@@ -15,7 +15,7 @@ on:
       - '.github/workflows/build-windows.yml'
 
 concurrency:
-  group: windows-build-${{ github.ref }}
+  group: windows-build-v2-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

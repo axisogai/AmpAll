@@ -21,6 +21,9 @@ public partial class MainWindow : Window
     private bool _handlingAudioFailure;
     private bool _closingAfterStop;
     private readonly string? _initialPresetPath;
+    private string? _initialPresetId;
+    private IrLibraryIndex? _loadedLibrary;
+    private IReadOnlyList<IrLibraryValidationResult> _libraryValidationResults = Array.Empty<IrLibraryValidationResult>();
 
     public MainWindow(string? initialPresetPath = null)
     {
@@ -59,6 +62,7 @@ public partial class MainWindow : Window
                 throw new InvalidDataException("O tamanho do arquivo de preset mudou durante a leitura ou está fora do limite.");
 
             var presetId = LocalPresetIdentity.FromBytes(bytes);
+            _initialPresetId = presetId;
             PresetContextText.Text = $"Arquivo: {Path.GetFileName(_initialPresetPath)}\nIdentidade local: {presetId}\nA identidade representa os bytes exatos do arquivo; sua estrutura ainda não foi validada nesta tela.";
             PresetContextText.ToolTip = Path.GetFullPath(_initialPresetPath);
             StatusText.Text = "Contexto de preset local recebido. Nenhum preset foi alterado e nenhum dispositivo de áudio foi aberto.";
@@ -70,6 +74,128 @@ public partial class MainWindow : Window
             MessageBox.Show(this, ex.Message, "Preset local indisponível", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
+
+    private void LoadLibrary_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog {
+            Title = "Selecionar índice da biblioteca IR",
+            Filter = "Índice de biblioteca IR (ir-library.json)|ir-library.json|Arquivos JSON (*.json)|*.json",
+            CheckFileExists = true, Multiselect = false
+        };
+        if (dialog.ShowDialog(this) != true) return;
+        try
+        {
+            var info = new FileInfo(dialog.FileName);
+            if (info.Length <= 0 || info.Length > IrLibraryIndexReader.MaximumIndexBytes)
+                throw new InvalidDataException("O índice da biblioteca está vazio ou excede o limite permitido.");
+            var index = IrLibraryIndexReader.Read(File.ReadAllBytes(dialog.FileName));
+            var root = Path.GetDirectoryName(Path.GetFullPath(dialog.FileName))
+                ?? throw new InvalidDataException("Não foi possível determinar a pasta da biblioteca.");
+            var validation = IrLibraryIndexReader.ValidateFiles(index, root);
+            _loadedLibrary = index;
+            _libraryValidationResults = validation;
+            var valid = validation.Where(item => item.Status == IrLibraryEntryStatus.Valid).ToArray();
+            LibraryIrCombo.ItemsSource = valid;
+            LibraryIrCombo.IsEnabled = valid.Length > 0;
+            LibraryIrCombo.SelectedIndex = valid.Length == 0 ? -1 : 0;
+            AssociationEnabledCheckBox.IsEnabled = valid.Length > 0 && _initialPresetId is not null;
+            SaveAssociationButton.IsEnabled = valid.Length > 0 && _initialPresetId is not null;
+            var invalidCount = validation.Count(item => item.Status != IrLibraryEntryStatus.Valid);
+            LibraryInfoText.Text = $"{index.Entries.Count:N0} IR(s); {valid.Length:N0} validada(s); {invalidCount:N0} indisponível(is). ID: {index.LibraryId}";
+            AssociationStatusText.Text = valid.Length == 0 ? "Nenhuma IR passou pela validação integral."
+                : _initialPresetId is null ? "Abra o IR Studio a partir de um preset local para criar associação."
+                : "Selecione uma IR validada e salve a associação local.";
+            LoadExistingAssociation();
+        }
+        catch (Exception ex)
+        {
+            _loadedLibrary = null;
+            _libraryValidationResults = Array.Empty<IrLibraryValidationResult>();
+            LibraryIrCombo.ItemsSource = null;
+            LibraryIrCombo.IsEnabled = false;
+            AssociationEnabledCheckBox.IsEnabled = false;
+            SaveAssociationButton.IsEnabled = false;
+            LibraryInfoText.Text = "Biblioteca não carregada.";
+            AssociationStatusText.Text = "Nenhuma associação foi alterada.";
+            MessageBox.Show(this, ex.Message, "Biblioteca IR inválida", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private void LoadExistingAssociation()
+    {
+        if (_initialPresetId is null || _loadedLibrary is null) return;
+        try
+        {
+            var matches = PresetIrAssociationStore.ReadDirectory(GetAssociationDirectory())
+                .Where(item => item.PresetId.Equals(_initialPresetId, StringComparison.Ordinal)).ToArray();
+            if (matches.Length > 1) throw new InvalidDataException("Há mais de uma associação para esta identidade de preset.");
+            if (matches.Length == 0)
+            {
+                AssociationEnabledCheckBox.IsChecked = false;
+                AssociationStatusText.Text = "Ainda não existe associação salva para este preset.";
+                return;
+            }
+            var association = matches[0];
+            var resolved = PresetIrAssociationReader.Resolve(association, _initialPresetId, _loadedLibrary, _libraryValidationResults);
+            var selected = _libraryValidationResults.FirstOrDefault(item => item.Entry.Id == association.IrId && item.Status == IrLibraryEntryStatus.Valid);
+            if (selected is not null) LibraryIrCombo.SelectedItem = selected;
+            AssociationEnabledCheckBox.IsChecked = association.Enabled && resolved.CanActivate;
+            if (resolved.CanActivate && resolved.Entry is not null)
+                ApplyValidatedIr(selected!);
+            AssociationStatusText.Text = resolved.CanActivate ? "Associação existente validada e IR carregada em bypass até iniciar áudio."
+                : $"Associação existente inativa: {resolved.Message ?? resolved.Status.ToString()}";
+        }
+        catch (Exception ex)
+        {
+            AssociationEnabledCheckBox.IsChecked = false;
+            AssociationStatusText.Text = $"Associação não carregada; permanece inativa: {ex.Message}";
+        }
+    }
+
+    private void SaveAssociation_Click(object sender, RoutedEventArgs e)
+    {
+        if (_initialPresetId is null || _loadedLibrary is null ||
+            LibraryIrCombo.SelectedItem is not IrLibraryValidationResult selected || selected.Status != IrLibraryEntryStatus.Valid)
+        {
+            MessageBox.Show(this, "É necessário um preset local e uma IR validada.", "Associação indisponível",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        try
+        {
+            var association = new PresetIrAssociation(1,
+                "preset-" + _initialPresetId["sha256-".Length..], _initialPresetId,
+                _loadedLibrary.LibraryId, selected.Entry.Id, selected.Entry.Sha256,
+                AssociationEnabledCheckBox.IsChecked == true, null);
+            var path = PresetIrAssociationStore.WriteAtomic(GetAssociationDirectory(), association);
+            var resolved = PresetIrAssociationReader.Resolve(association, _initialPresetId, _loadedLibrary, _libraryValidationResults);
+            if (resolved.CanActivate) ApplyValidatedIr(selected);
+            else if (!association.Enabled) ClearIr_Click(this, new RoutedEventArgs());
+            AssociationStatusText.Text = !association.Enabled ? "Associação salva desativada; processamento em bypass."
+                : resolved.CanActivate ? $"Associação salva e IR carregada: {selected.Entry.Name}."
+                : $"Salva, mas inativa: {resolved.Message ?? resolved.Status.ToString()}.";
+            StatusText.Text = $"Metadados locais salvos em: {path}";
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message, "Falha ao salvar associação", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void ApplyValidatedIr(IrLibraryValidationResult validation)
+    {
+        if (validation.Status != IrLibraryEntryStatus.Valid || string.IsNullOrWhiteSpace(validation.ResolvedPath))
+            throw new InvalidDataException("A IR não passou pela validação completa; permanece em bypass.");
+        var audio = WaveReader.Read(File.ReadAllBytes(validation.ResolvedPath));
+        _host?.SetImpulseResponse(audio);
+        _loadedIr = audio;
+        _loadedIrPath = validation.ResolvedPath;
+        IrInfoText.Text = $"{validation.Entry.Name} — {audio.SampleRate:N0} Hz, {audio.Channels} canal(is), {audio.FrameCount:N0} frames";
+        StatusText.Text = "IR associada ao preset local e carregada no DSP; áudio permanece parado ou em mute.";
+    }
+
+    private static string GetAssociationDirectory() =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AmpAll", "Associations");
 
     private void RefreshDevices_Click(object sender, RoutedEventArgs e) => RefreshDevices();
 

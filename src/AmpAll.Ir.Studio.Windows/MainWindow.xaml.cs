@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.IO;
+using System.Security.Cryptography;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
@@ -186,7 +187,16 @@ public partial class MainWindow : Window
     {
         if (validation.Status != IrLibraryEntryStatus.Valid || string.IsNullOrWhiteSpace(validation.ResolvedPath))
             throw new InvalidDataException("A IR não passou pela validação completa; permanece em bypass.");
-        var audio = WaveReader.Read(File.ReadAllBytes(validation.ResolvedPath));
+        var info = new FileInfo(validation.ResolvedPath);
+        if (!info.Exists || info.Length <= 0 || info.Length > WaveReader.DefaultMaximumDataBytes + 1_048_576)
+            throw new InvalidDataException("O arquivo IR mudou ou excede o limite de tamanho após a validação.");
+        var bytes = File.ReadAllBytes(validation.ResolvedPath);
+        var actualHash = Convert.ToHexString(SHA256.HashData(bytes));
+        if (!actualHash.Equals(validation.Entry.Sha256, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("O SHA-256 da IR mudou após a validação da biblioteca; associação mantida em bypass.");
+        var audio = WaveReader.Read(bytes);
+        if (audio.SampleRate != validation.Entry.SampleRate || audio.Channels != validation.Entry.Channels || audio.FrameCount != validation.Entry.Frames)
+            throw new InvalidDataException("Os metadados WAV mudaram após a validação da biblioteca; associação mantida em bypass.");
         _host?.SetImpulseResponse(audio);
         _loadedIr = audio;
         _loadedIrPath = validation.ResolvedPath;

@@ -1,6 +1,6 @@
 # Local preset-to-IR association contract
 
-Status: schema v1, strict JSON reader, fail-closed resolver, atomic local file store, content-addressed local preset identity and one-way Windows preset-editor launch handoff are implemented. Interactive association editing, IR library selection within the preset editor, and automatic association resolution/application remain pending.
+Status: schema v1, strict JSON reader, fail-closed resolver, atomic local file store, content-addressed local preset identity, one-way Windows preset-editor launch handoff, and first IR Studio association UI are implemented. The IR Studio can load a local library index, validate WAV files and hashes, select an entry, save/replace the association, resolve it against the opened preset, and load a valid enabled IR into the DSP while keeping audio stopped/muted. Integration into the main preset-selection workflow and physical audio validation remain pending.
 
 ## Purpose
 
@@ -22,7 +22,7 @@ An association stores identifiers, not filesystem paths:
 - `irSha256`: must match the selected entry's SHA-256 value.
 - `enabled`: explicit opt-in for using the association; false means bypass.
 
-The IR library index remains the sole authority for resolving an IR file path. The existing library validation must still verify path containment, reparse-point restrictions, file hash and WAV metadata before an IR is made available. A matching ID alone is never sufficient to load a file.
+The IR library index remains the sole authority for resolving an IR file path. The IR Studio association panel accepts the local `ir-library.json`, validates every referenced WAV for path containment, reparse-point restrictions, file hash and WAV metadata, and offers only entries with `Valid` status. A matching ID alone is never sufficient to load a file.
 
 ## Local preset identity algorithm
 
@@ -51,6 +51,10 @@ At runtime, an association must remain inactive and the audio path must stay in 
 7. an association references a file outside the configured library root (which is not permitted by this contract).
 
 Do not silently select a different IR, rewrite identifiers, or repair metadata automatically. Present a clear diagnostic and require an explicit user action to correct the association.
+
+## Windows association UI
+
+When opened from the legacy preset editor, IR Studio retains the exact content-addressed preset identity. The user can select `ir-library.json`; the application validates the index and its WAV files, displays the count of valid and unavailable entries, and enables association editing only when a preset context and at least one fully validated IR are present. Saving writes one JSON association under `%LOCALAPPDATA%\\AmpAll\\Associations`, using the existing atomic store. On subsequent library selection, the association is resolved against the current preset identity and the exact validated library entry. An enabled, valid association loads its WAV into the DSP while audio remains stopped or muted. Disabled or invalid associations stay in bypass. This UI does not modify the source preset or contact hardware.
 
 ## Persistence and lifecycle
 

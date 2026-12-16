@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ampall.local/schemas/preset-ir-association-v1.schema.json",
+  "title": "AmpAll Local Preset to IR Association",
+  "description": "Local-only association between a preset identity and an entry in a validated IR library. This document never changes a preset stored in an amplifier.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "associationId",
+    "presetId",
+    "irLibraryId",
+    "irId",
+    "irSha256",
+    "enabled"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "associationId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "pattern": "^[A-Za-z0-9._-]+$"
+    },
+    "presetId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160
+    },
+    "irLibraryId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "pattern": "^[A-Za-z0-9._-]+$"
+    },
+    "irId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "pattern": "^[A-Za-z0-9._-]+$"
+    },
+    "irSha256": {
+      "type": "string",
+      "pattern": "^[A-Fa-f0-9]{64}$"
+    },
+    "enabled": {
+      "type": "boolean"
+    },
+    "notes": {
+      "type": "string",
+      "maxLength": 500
+    }
+  }
+}

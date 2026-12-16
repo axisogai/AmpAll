@@ -36,3 +36,7 @@ Non-ASCII preset names are currently rejected because the amplifier's accepted c
 The v1.5.7 baseline is a protocol/transport diagnostic. Its documented explicit SPP start sends IAP startup messages and empty control frames; it does not send Editor/Librarian preset commands or change amplifier parameters. The local binary editor has no transport dependency and does not send changes to the amplifier.
 
 No preset write, load, save, rename, or DSP parameter command to the hardware is authorized by this migration or by a successful CI build. Do not add Line 6 cloud dependencies.
+
+## IR Studio handoff
+
+The local binary preset editor includes **Abrir IR Studio...**. It launches the separately published WPF IR Studio with the saved local preset path using `--preset-file "<absolute path>"`. The user selects the IR Studio executable. Launch is blocked while there are unsaved in-memory edits; save the edited preset as a new file, close the editor and reopen that saved copy before handing it to IR Studio. The handoff is local and one-way: it does not send commands to the amplifier, start audio, or modify the preset. IR Studio opens with audio stopped and computes a SHA-256 identity from the exact file bytes. Its current screen displays identity only; automatic preset-to-IR association editing and application remain future work.

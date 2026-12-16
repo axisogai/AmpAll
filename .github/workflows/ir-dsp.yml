@@ -1,0 +1,57 @@
+name: IR DSP offline self-tests
+
+on:
+  pull_request:
+    paths:
+      - "src/AmpAll.Ir.Dsp/**"
+      - "src/AmpAll.Ir.Audio.Windows/**"
+      - "src/AmpAll.Ir.Studio.Windows/**"
+      - "tests/ir-audio-selftest/**"
+      - "tests/ir-dsp-selftest/**"
+      - "schemas/**"
+      - "docs/ir-studio/**"
+      - "tools/validate-ir-contracts.py"
+      - ".github/workflows/ir-dsp.yml"
+  push:
+    branches:
+      - main
+      - "feature/ir-studio-architecture"
+    paths:
+      - "src/AmpAll.Ir.Dsp/**"
+      - "src/AmpAll.Ir.Audio.Windows/**"
+      - "src/AmpAll.Ir.Studio.Windows/**"
+      - "tests/ir-audio-selftest/**"
+      - "tests/ir-dsp-selftest/**"
+      - "schemas/**"
+      - "docs/ir-studio/**"
+      - "tools/validate-ir-contracts.py"
+      - ".github/workflows/ir-dsp.yml"
+
+jobs:
+  dsp-selftest:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Validate IR metadata contracts
+        run: python tools/validate-ir-contracts.py
+      - name: Build Windows audio host without opening devices
+        run: dotnet build --configuration Release src/AmpAll.Ir.Audio.Windows/AmpAll.Ir.Audio.Windows.csproj
+      - name: Build WPF IR Studio without opening devices
+        run: dotnet build --configuration Release src/AmpAll.Ir.Studio.Windows/AmpAll.Ir.Studio.Windows.csproj
+      - name: Publish Windows x64 standalone application
+        run: dotnet publish --configuration Release --runtime win-x64 --self-contained true src/AmpAll.Ir.Studio.Windows/AmpAll.Ir.Studio.Windows.csproj --output ${{ runner.temp }}/AmpAll-IR-Studio-win-x64
+      - name: Upload Windows x64 application
+        uses: actions/upload-artifact@v4
+        with:
+          name: AmpAll-IR-Studio-win-x64
+          path: ${{ runner.temp }}/AmpAll-IR-Studio-win-x64/**
+          if-no-files-found: error
+          retention-days: 14
+      - name: Run offline audio host self-tests
+        run: dotnet run --configuration Release --project tests/ir-audio-selftest/ir-audio-selftest.csproj
+      - name: Run deterministic DSP self-tests
+        run: dotnet run --configuration Release --project tests/ir-dsp-selftest/ir-dsp-selftest.csproj

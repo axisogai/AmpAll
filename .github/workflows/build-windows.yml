@@ -15,7 +15,7 @@ on:
       - '.github/workflows/build-windows.yml'
 
 concurrency:
-  group: windows-build-${{ github.ref }}
+  group: windows-build-v2-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -215,6 +215,19 @@ jobs:
           "PASS: post-overlay MainForm and editor source captured for audit." | Set-Content -LiteralPath (Join-Path $inspectionRoot "FINAL-AFTER-OVERLAYS/INTEGRATION-SELFTEST.txt") -Encoding UTF8
           Write-Host "PASS: Final post-overlay source snapshot captured."
 
+          $editorSource = Get-Content -LiteralPath (Join-Path $sourceRoot "Core/PresetBinaryEditorForm.cs") -Raw
+          foreach ($required in @(
+            'Abrir IR Studio...',
+            'private void LaunchIrStudio()',
+            'Process.Start(startInfo)',
+            '--preset-file',
+            'if (_hasUnsavedChanges)',
+            'Salve a cópia local como um novo arquivo'
+          )) {
+            if (-not $editorSource.Contains($required)) { throw "IR Studio handoff regression: missing $required" }
+            Write-Host "PASS: IR Studio handoff $required"
+          }
+
 
       - name: Self-test read-only Editor probe
         shell: powershell
@@ -336,11 +349,13 @@ jobs:
           }
 
       - uses: actions/upload-artifact@v7
+        continue-on-error: true
         with:
           name: ampall-windows-source-inspection
           path: ${{ runner.temp }}/AmpAll-Windows-SourceInspection/**
 
       - uses: actions/upload-artifact@v7
+        continue-on-error: true
         with:
           name: ampall-windows-net48-release
           path: ${{ runner.temp }}/AmpAll-Windows/AMPLIFiRemoteTest/bin/Release/**

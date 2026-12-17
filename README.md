@@ -1,6 +1,6 @@
 # AmpAll
 
-AmpAll is a multiplatform desktop and mobile application for local control of Line 6 AMPLIFi amplifiers.
+AmpAll is a multiplatform desktop and mobile application for local control of Line 6 AMPLiFi amplifiers.
 
 ## Platforms
 
@@ -41,3 +41,58 @@ The AMPLIFi 75 enumerates as USB Audio Class 2.0 stereo I/O and exposes two vend
 ## Project documentation
 
 See [migration status](docs/MIGRATION.md) and [architecture](docs/ARCHITECTURE.md).
+
+## AI / Graphify knowledge map
+
+This README is the primary documentation entry point for Graphify. The Graphify workspace currently indexes repository code and, on the Free plan, only `README.md` from the documentation set. Keep this section accurate and update it whenever architecture, important paths, safety rules, build commands or project status change. Do not assume that every file under `docs/` is present in the knowledge graph.
+
+### Project identity and boundaries
+
+AmpAll is the local, multiplatform AMPLIFi project. Do not confuse it with the separate `amplifree-grafico` Android fork or the BOSS GT-1 Pedalboard project. Its main concerns are Windows desktop control, Android control, shared preset/protocol knowledge, and safe local preset inspection/editing.
+
+### Where to look first
+
+- `docs/ARCHITECTURE.md` — system boundaries and architecture.
+- `docs/MIGRATION.md` — provenance and migration status.
+- `shared/` — platform-neutral specifications and preset codec.
+- `windows/` — Windows baseline archive and source overlays; inspect the build workflow before changing the archived baseline.
+- `android/` — Android application.
+- `tests/` — protocol fixtures and validation material.
+- `.github/workflows/` — authoritative CI build/test commands.
+- `docs/usb/` — USB evidence, feasibility and safe test plans.
+- `tools/windows/` — diagnostic scripts; inspect whether each script is read-only before running it.
+
+Use these paths as a navigation map, not as a substitute for checking the current tree. Find the exact implementation and tests relevant to a change before editing.
+
+### Architectural invariants
+
+- Keep Windows and Android transport implementations platform-specific; share protocol/preset specifications only where their semantics are genuinely common.
+- Keep local file operations distinct from operations that communicate with the amplifier.
+- Treat observed protocol behavior, reverse-engineering hypotheses and confirmed hardware behavior as separate evidence levels.
+- Do not infer that USB editing works from USB enumeration, audio support, driver analysis or behavior of another AMPLIFi model.
+- Preserve preset bytes/records not explicitly understood or intentionally changed; use fixtures and round-trip tests.
+- Preserve source provenance for imported baselines and overlays.
+
+### Hardware and data safety
+
+- Default to offline, local and read-only investigation.
+- Never send preset writes, loads, firmware commands, destructive commands or other state-changing traffic to an amplifier unless the user explicitly authorizes that exact operation.
+- Before any authorized write test, require a verified backup, a narrowly scoped operation and read-back verification.
+- Do not run diagnostic scripts against hardware until their commands and side effects have been inspected.
+- Do not treat successful compilation or local preset-file persistence as proof of hardware compatibility.
+
+### Graphify-assisted workflow
+
+1. Confirm the repository and indexed commit with Graphify before relying on retrieved context.
+2. Ask Graphify targeted natural-language questions to locate architecture, protocol, preset codec, transports, UI and tests. Use symbol/file lookup and impact analysis for specific changes.
+3. Retrieve only the relevant source definitions and then inspect the actual current files/diffs. The graph can lag behind GitHub and may not include all documentation.
+4. Check linked tests and run the repository's actual CI/build commands. Graph relationships and inferred patterns are navigation aids, not proof that a test passes.
+5. After durable decisions or verified discoveries, record concise, evidence-labelled knowledge in Graphify when repository memory is available; keep this README as the stable, human-readable project map.
+
+### Build and verification entry points
+
+Use the workflow under `.github/workflows/` as the authoritative source for CI commands and required toolchains. For a change, identify the affected platform and run its focused tests/build plus relevant shared-code tests. Report the exact commit, commands, outcomes and any manual hardware validation still outstanding. Never claim a hardware test that was not performed.
+
+### Index maintenance
+
+When changing project structure, build entry points, protocol boundaries, safety rules or major features, update this README in the same change. Prefer concise summaries and stable repository-relative paths. Do not copy entire source files into the README; use it to tell Graphify and future agents what exists, where to find it, how components relate, what must not be changed casually, and how to verify changes.

@@ -504,4 +504,97 @@ class StreamLayerTest {
         }
         assertFalse(st.broken)
     }
+    @Test
+    fun commandAllowlistRejectsEveryMutationAndSavedSlotRead() {
+        fun argsOf(vararg values: Int): ByteArray {
+            val bb = ByteBuffer.allocate(values.size * 4).order(ByteOrder.LITTLE_ENDIAN)
+            values.forEach { bb.putInt(it) }
+            return bb.array()
+        }
+
+        // No saved slot (including the full documented 0..99 range) may be read.
+        for (slot in 0 until 100) {
+            assertFalse(
+                "saved slot $slot must remain inaccessible",
+                AmplifiProtocol.isValidatedReadOnlyCommand(
+                    AmplifiProtocol.AUX_LIBRARIAN,
+                    AmplifiProtocol.CMD_LIB_GET_PRESET_FILE,
+                    argsOf(slot)
+                )
+            )
+        }
+
+        val denied = listOf(
+            Triple(AmplifiProtocol.AUX_LIBRARIAN, AmplifiProtocol.CMD_LIB_GET_PRESET_FILE_SIZE, argsOf(0)),
+            Triple(AmplifiProtocol.AUX_LIBRARIAN, AmplifiProtocol.CMD_LIB_GET_PRESET_NAME, argsOf(0)),
+            Triple(AmplifiProtocol.AUX_LIBRARIAN, AmplifiProtocol.CMD_LIB_SET_PRESET_FILE, ByteArray(8)),
+            Triple(AmplifiProtocol.AUX_LIBRARIAN, AmplifiProtocol.CMD_LIB_LOAD_HARDWARE_PRESET, argsOf(0)),
+            Triple(AmplifiProtocol.AUX_EDITOR, AmplifiProtocol.CMD_ED_QUERY_DSP_MODEL, argsOf(0)),
+            Triple(AmplifiProtocol.AUX_EDITOR, AmplifiProtocol.CMD_ED_LOAD_DSP_MODEL, argsOf(0, 0)),
+            Triple(AmplifiProtocol.AUX_EDITOR, AmplifiProtocol.CMD_ED_GET_DSP_MODEL_PARAM, argsOf(0, 0)),
+            Triple(AmplifiProtocol.AUX_EDITOR, AmplifiProtocol.CMD_ED_SET_DSP_MODEL_PARAM, argsOf(0, 0, 4, 0)),
+            Triple(AmplifiProtocol.AUX_EDITOR, AmplifiProtocol.CMD_ED_REGISTER_DSP_EVENT, argsOf(0, 0)),
+            Triple(AmplifiProtocol.AUX_EDITOR, AmplifiProtocol.CMD_ED_UNREGISTER_DSP_EVENT, argsOf(0, 0)),
+            // A valid command ID on the wrong service is still rejected.
+            Triple(AmplifiProtocol.AUX_EDITOR, AmplifiProtocol.CMD_LIB_GET_NUM_PRESETS, ByteArray(0)),
+            Triple(AmplifiProtocol.AUX_LIBRARIAN, AmplifiProtocol.CMD_ED_GET_DIRTY_STATE, ByteArray(0)),
+            // Common commands reject unknown service IDs and malformed arguments.
+            Triple(0x0001, AmplifiProtocol.CMD_GET_VERSION, ByteArray(0)),
+            Triple(AmplifiProtocol.AUX_LIBRARIAN, AmplifiProtocol.CMD_GET_VERSION, argsOf(1)),
+            Triple(AmplifiProtocol.AUX_EDITOR, AmplifiProtocol.CMD_HANDSHAKE, argsOf(1, 2))
+        )
+        denied.forEach { (aux, command, args) ->
+            assertFalse(
+                "aux=0x%04x command=0x%02x args=%d must be denied".format(aux, command, args.size),
+                AmplifiProtocol.isValidatedReadOnlyCommand(aux, command, args)
+            )
+        }
+
+        // The active-preset read is accepted only with exactly one 32-bit index.
+        assertFalse(
+            "active-preset read without index must be denied",
+            AmplifiProtocol.isValidatedReadOnlyCommand(
+                AmplifiProtocol.AUX_LIBRARIAN,
+                AmplifiProtocol.CMD_LIB_GET_PRESET_FILE,
+                ByteArray(0)
+            )
+        )
+        assertFalse(
+            "active-preset read with trailing bytes must be denied",
+            AmplifiProtocol.isValidatedReadOnlyCommand(
+                AmplifiProtocol.AUX_LIBRARIAN,
+                AmplifiProtocol.CMD_LIB_GET_PRESET_FILE,
+                argsOf(AmplifiProtocol.LIVE_PRESET, 0)
+            )
+        )
+    }
+
+    @Test
+    fun commandAllowlistAcceptsOnlyTheValidatedMetadataAndLiveReadSet() {
+        fun argsOf(vararg values: Int): ByteArray {
+            val bb = ByteBuffer.allocate(values.size * 4).order(ByteOrder.LITTLE_ENDIAN)
+            values.forEach { bb.putInt(it) }
+            return bb.array()
+        }
+
+        val allowed = listOf(
+            Triple(AmplifiProtocol.AUX_EDITOR, AmplifiProtocol.CMD_GET_VERSION, ByteArray(0)),
+            Triple(AmplifiProtocol.AUX_LIBRARIAN, AmplifiProtocol.CMD_GET_VERSION, ByteArray(0)),
+            Triple(AmplifiProtocol.AUX_EDITOR, AmplifiProtocol.CMD_HANDSHAKE, argsOf(0x12345678)),
+            Triple(AmplifiProtocol.AUX_LIBRARIAN, AmplifiProtocol.CMD_HANDSHAKE, argsOf(0x12345678)),
+            Triple(AmplifiProtocol.AUX_LIBRARIAN, AmplifiProtocol.CMD_LIB_GET_NUM_PRESETS, ByteArray(0)),
+            Triple(AmplifiProtocol.AUX_LIBRARIAN, AmplifiProtocol.CMD_GET_SYMBOL_TABLE_SIZE, ByteArray(0)),
+            Triple(AmplifiProtocol.AUX_LIBRARIAN, AmplifiProtocol.CMD_GET_SYMBOL_TABLE, ByteArray(0)),
+            Triple(AmplifiProtocol.AUX_LIBRARIAN, AmplifiProtocol.CMD_LIB_GET_PRESET_FILE, argsOf(AmplifiProtocol.LIVE_PRESET)),
+            Triple(AmplifiProtocol.AUX_EDITOR, AmplifiProtocol.CMD_ED_GET_DIRTY_STATE, ByteArray(0)),
+            Triple(AmplifiProtocol.AUX_EDITOR, AmplifiProtocol.CMD_ED_GET_FBV_STATUS, ByteArray(0))
+        )
+        allowed.forEach { (aux, command, args) ->
+            assertTrue(
+                "validated aux=0x%04x command=0x%02x args=%d should be allowed".format(aux, command, args.size),
+                AmplifiProtocol.isValidatedReadOnlyCommand(aux, command, args)
+            )
+        }
+    }
+
 }
